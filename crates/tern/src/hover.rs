@@ -1,11 +1,9 @@
-// Adapted from zeron crates/ui/src/motion.rs "Hover color fades" (HOVER_FADE line 466,
-// EASE_TAILWIND line 463, FadeEntry/HoverFades, hover_t, set_hover, hover_listener, mix,
-// hover_blend) (MIT).
-//! Hover colour fades. gpui's `.hover()` styles snap the frame the pointer enters; zeron puts
-//! Tailwind's `transition-colors` (150 ms, cubic-bezier(0.4, 0, 0.2, 1)) on every interactive
-//! wash. gpui cannot animate a hover style, so this keeps a per-element progress, advanced
-//! from wall time and read while the element is built; the shell asks for another frame
-//! while any fade is mid-flight.
+// Adapted from zeron crates/ui/src/motion.rs "Hover color fades" (FadeEntry/HoverFades,
+// hover_t, set_hover, hover_listener, mix, hover_blend) (MIT).
+//! Hover colour fades. gpui's `.hover()` styles snap the frame the pointer enters; this keeps a
+//! per-element progress with a fast ease-out enter (100 ms) and gentle exit (150 ms), retargeted
+//! mid-flight whenever the pointer flips direction. The shell requests frames only while a fade
+//! is moving.
 //!
 //! It also names controls that have no text of their own. gpui 0.3.8 integrates AccessKit, so an
 //! element with an id, a role and an `aria_label` is announced by VoiceOver; the same label
@@ -23,9 +21,10 @@ use gpui::{
 use crate::shell::CubicBezier;
 use crate::theme::Theme;
 
-/// zeron `EASE_TAILWIND`.
-const EASE: CubicBezier = CubicBezier::new(0.4, 0.0, 0.2, 1.0);
-/// zeron `HOVER_FADE`: CSS `transition-colors`, 150 ms.
+/// Fast ease-out curve so pointer interactions respond immediately and settle softly.
+const EASE: CubicBezier = CubicBezier::new(0.23, 1.0, 0.32, 1.0);
+/// Snappy enter duration; exit stays slightly gentler.
+pub const HOVER_IN: Duration = Duration::from_millis(100);
 pub const HOVER_FADE: Duration = Duration::from_millis(150);
 
 fn lerp(from: f32, to: f32, t: f32) -> f32 {
@@ -45,17 +44,26 @@ struct Entry {
 }
 
 impl Entry {
+    fn duration(&self) -> Duration {
+        if self.target > self.origin {
+            HOVER_IN
+        } else {
+            HOVER_FADE
+        }
+    }
+
     fn value(&self, now: Instant) -> f32 {
+        let dur = self.duration();
         let elapsed = now.saturating_duration_since(self.started);
-        if elapsed >= HOVER_FADE {
+        if elapsed >= dur {
             return self.target;
         }
-        let raw = elapsed.as_secs_f32() / HOVER_FADE.as_secs_f32();
+        let raw = elapsed.as_secs_f32() / dur.as_secs_f32();
         lerp(self.origin, self.target, EASE.eval(raw))
     }
 
     fn settled(&self, now: Instant) -> bool {
-        self.origin == self.target || now.saturating_duration_since(self.started) >= HOVER_FADE
+        self.origin == self.target || now.saturating_duration_since(self.started) >= self.duration()
     }
 }
 
@@ -193,23 +201,32 @@ impl<T: StatefulInteractiveElement + Styled + Sized> HoverFade for T {}
 
 struct Tip {
     text: SharedString,
+    shortcut: Option<SharedString>,
     theme: Theme,
 }
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
-        div()
+        let mut el = div()
             .mt(px(6.))
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(6.))
+            .px(px(9.))
+            .py(px(5.))
+            .rounded(px(8.))
             .bg(t.popup)
             .border_1()
-            .border_color(t.border)
-            .text_size(px(11.))
+            .border_color(t.glass_rim())
+            .shadow_md()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .text_size(px(11.5))
             .text_color(t.text)
-            .child(self.text.clone())
+            .child(self.text.clone());
+        if let Some(key) = self.shortcut.clone() {
+            el = el.child(crate::ds::kbd_chip(&t, key));
+        }
+        el
     }
 }
 
@@ -224,7 +241,36 @@ pub trait Accessible: StatefulInteractiveElement + Sized {
             .aria_label(label)
             .tooltip(move |_, cx: &mut App| -> AnyView {
                 let (text, theme) = (tip.clone(), theme);
-                cx.new(|_| Tip { text, theme }).into()
+                cx.new(|_| Tip {
+                    text,
+                    shortcut: None,
+                    theme,
+                })
+                .into()
+            })
+    }
+
+    /// A button whose tooltip also teaches its keyboard shortcut (Linear *Invisible Details*).
+    fn icon_button_shortcut(
+        self,
+        label: impl Into<SharedString>,
+        shortcut: impl Into<SharedString>,
+        t: &Theme,
+    ) -> Self {
+        let label = label.into();
+        let shortcut = shortcut.into();
+        let theme = *t;
+        let tip = label.clone();
+        self.role(Role::Button)
+            .aria_label(label)
+            .tooltip(move |_, cx: &mut App| -> AnyView {
+                let (text, shortcut, theme) = (tip.clone(), shortcut.clone(), theme);
+                cx.new(|_| Tip {
+                    text,
+                    shortcut: Some(shortcut),
+                    theme,
+                })
+                .into()
             })
     }
 
@@ -234,7 +280,12 @@ pub trait Accessible: StatefulInteractiveElement + Sized {
         let theme = *t;
         self.tooltip(move |_, cx: &mut App| -> AnyView {
             let (text, theme) = (text.clone(), theme);
-            cx.new(|_| Tip { text, theme }).into()
+            cx.new(|_| Tip {
+                text,
+                shortcut: None,
+                theme,
+            })
+            .into()
         })
     }
 
@@ -257,16 +308,22 @@ mod tests {
     }
 
     #[test]
-    fn a_fade_runs_over_150_ms_along_the_tailwind_curve() {
+    fn a_fade_enters_quickly_along_ease_out_and_exits_over_150_ms() {
         let t0 = Instant::now();
         let mut f = Fades::default();
         f.set_at("a", true, false, t0);
         assert_eq!(f.value_at("a", t0), 0.0);
-        let mid = f.value_at("a", at(75, t0));
-        assert!(mid > 0.7 && mid < 0.9, "{mid}");
-        assert!(f.value_at("a", at(40, t0)) < mid);
-        assert_eq!(f.value_at("a", at(150, t0)), 1.0);
+        let mid = f.value_at("a", at(50, t0));
+        // Ease-out (0.23, 1, 0.32, 1) covers most of its distance in the first half.
+        assert!(mid > 0.85 && mid < 1.0, "{mid}");
+        assert!(f.value_at("a", at(20, t0)) < mid);
+        assert_eq!(f.value_at("a", at(100, t0)), 1.0);
         assert_eq!(f.value_at("a", at(900, t0)), 1.0);
+
+        f.set_at("a", false, false, at(100, t0));
+        let exit_mid = f.value_at("a", at(175, t0));
+        assert!(exit_mid > 0.0 && exit_mid < 0.25, "{exit_mid}");
+        assert_eq!(f.value_at("a", at(250, t0)), 0.0);
     }
 
     #[test]

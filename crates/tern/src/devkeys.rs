@@ -28,6 +28,30 @@ pub fn replay(window: WindowHandle<Shell>, cx: &mut App) {
                     .await;
                 continue;
             }
+            if source == "quit" {
+                cx.update(|cx| cx.quit());
+                return;
+            }
+            #[cfg(feature = "dev-shots")]
+            if let Some(path) = source.strip_prefix("shot:") {
+                let _ = cx.update_window(window.into(), |_, window, _| window.refresh());
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                let dest = path.to_owned();
+                let res = cx.update_window(window.into(), |_, window, _| {
+                    window.render_to_image().and_then(|img| {
+                        img.save(&dest).map_err(anyhow::Error::from)?;
+                        Ok(())
+                    })
+                });
+                match res {
+                    Ok(Ok(())) => tracing::info!(path = %path, "dev_shot_saved"),
+                    Ok(Err(e)) => tracing::warn!(path = %path, error = %e, "dev_shot_failed"),
+                    Err(e) => tracing::warn!(path = %path, error = %e, "dev_shot_window_failed"),
+                }
+                continue;
+            }
             // `type:abc-1` types each character as itself; `-` cannot be a parsed key name.
             if let Some(text) = source.strip_prefix("type:") {
                 for ch in text.chars() {

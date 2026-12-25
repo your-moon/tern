@@ -1,15 +1,17 @@
 // Adapted from zeron crates/ui/src/shell.rs (render_chat_row, sidebar footer) and
 // crates/ui/src/shell/sidebar_sections.rs + spaces.rs (section header, project header) (MIT).
-//! Connection workspaces with expandable session lists, user-defined folders, search and a footer.
-//! Every row action lives in the right-click menu; hover shows a "…" that opens the same menu.
+//! Connection workspaces with pinned Active dock, virtualized folder tree (`uniform_list`),
+//! collapse-all toggle, instant search and a quiet footer.
+
+use std::collections::HashMap;
 
 use crate::hover::Accessible as _;
 use crate::hover::HoverFade as _;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Entity, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Transformation, div,
-    percentage, px,
+    AnyElement, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, UniformListScrollHandle, div,
+    px, uniform_list,
 };
 use tern_ssh::HostEntry;
 
@@ -20,6 +22,13 @@ use crate::shell::Shell;
 use crate::tabs::TabInfo;
 use crate::text_input::TextInput;
 use crate::theme::Theme;
+
+#[path = "sidebar_rows.rs"]
+pub mod rows;
+#[path = "sidebar_view.rs"]
+mod view;
+
+const ROW_HEIGHT: f32 = 27.0;
 
 /// Saved hosts have the same indices as their connections. Quick-connect sessions can have other aliases.
 pub struct SidebarState<'a> {
@@ -32,7 +41,9 @@ pub struct SidebarState<'a> {
     pub width: f32,
     pub collapsed_groups: &'a [String],
     pub query: &'a str,
+    pub search_active: usize,
     pub search: &'a Entity<TextInput>,
+    pub scroll: &'a UniformListScrollHandle,
 }
 
 /// How the Saved section is laid out: ungrouped hosts first, then one folder per group.
@@ -79,11 +90,44 @@ pub fn search_label(connection: &Connection) -> String {
     )
 }
 
+/// Connections matching `query`, supporting `#tag`, `g:group`, and `@active` tokens in
+/// addition to fuzzy text ranking.
+pub fn search_with_active(
+    query: &str,
+    connections: &[Connection],
+    active_aliases: &std::collections::HashSet<&str>,
+) -> Vec<usize> {
+    let parsed = crate::picker::parse_query(query);
+    let filtered: Vec<usize> = connections
+        .iter()
+        .enumerate()
+        .filter_map(|(ix, c)| {
+            parsed
+                .matches(c, active_aliases.contains(c.name.as_str()))
+                .then_some(ix)
+        })
+        .collect();
+    if parsed.text.is_empty() {
+        return filtered;
+    }
+    let labels: Vec<String> = filtered
+        .iter()
+        .map(|&ix| search_label(&connections[ix]))
+        .collect();
+    let names: Vec<&str> = filtered
+        .iter()
+        .map(|&ix| connections[ix].name.as_str())
+        .collect();
+    crate::picker::rank_named(&parsed.text, &names, &labels)
+        .into_iter()
+        .map(|pos| filtered[pos])
+        .collect()
+}
+
 /// Connections matching `query`, best first (the ranking the ⌘K picker uses).
 pub fn search(query: &str, connections: &[Connection]) -> Vec<usize> {
-    let labels: Vec<String> = connections.iter().map(search_label).collect();
-    let names: Vec<&str> = connections.iter().map(|c| c.name.as_str()).collect();
-    crate::picker::rank_named(query, &names, &labels)
+    let empty = std::collections::HashSet::new();
+    search_with_active(query, connections, &empty)
 }
 
 /// First tab of each open connection which has no saved host row. Matches use the same
@@ -111,101 +155,92 @@ pub fn render(
     t: &Theme,
     cx: &mut Context<Shell>,
 ) -> impl IntoElement + use<> {
-    let mut list = div()
-        .id("hosts")
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .px(px(8.));
-    let mut sessions: std::collections::HashMap<&str, Vec<usize>> =
-        std::collections::HashMap::new();
-    for (ix, tab) in s.open.iter().enumerate() {
-        sessions.entry(&tab.alias).or_default().push(ix);
-    }
-    let unsaved = unsaved_matches(s.query, s.hosts, s.open);
-    let one = |scope, ix: usize, top, cx: &mut Context<Shell>| {
-        let host = &s.hosts[ix];
-        connection_rows(
-            scope,
-            ix,
-            &host.alias,
-            Some(host),
-            sessions.get(host.alias.as_str()).map_or(&[], Vec::as_slice),
-            top,
-            s,
-            t,
-            cx,
-        )
-    };
-    if !s.query.trim().is_empty() {
-        let found = search(s.query, s.connections);
-        let mut body = div().pt(px(8.)).flex().flex_col().gap(px(2.));
-        for (n, &ix) in found.iter().enumerate() {
-            body = body.child(one("found", ix, n == 0, cx));
-        }
-        list = list.child(body);
-        if found.is_empty() && unsaved.is_empty() {
-            list = list.child(
-                div()
-                    .px(px(8.))
-                    .pt(px(12.))
-                    .text_size(px(12.))
-                    .text_color(t.muted)
-                    .child("No hosts match"),
-            );
-        }
+    let searching = !s.query.trim().is_empty();
+    let active_ws = if !searching {
+        rows::active_workspaces(s.hosts, s.open)
     } else {
-        // One list: tern's connections, ungrouped first, then each group under its own header.
-        // No Recent (it repeated these rows) and no wrapper section around them; recency orders
-        // the ⌘K picker instead.
-        if !s.hosts.is_empty() {
-            let layout = layout(s.connections);
-            let mut body = div().pt(px(4.)).flex().flex_col().gap(px(2.));
-            for &ix in &layout.ungrouped {
-                body = body.child(one("host", ix, false, cx));
-            }
-            list = list.child(body);
-            for (n, (name, rows)) in layout.groups.iter().enumerate() {
-                let folded = s.collapsed_groups.contains(name);
-                let toggled = name.clone();
-                list = list.child(section_header(
-                    ("group-header", n),
-                    SharedString::from(format!("{name} · {}", rows.len())),
-                    folded,
-                    true,
-                    t,
-                    cx,
-                    move |shell, cx| shell.toggle_group(&toggled, cx),
-                ));
-                if !folded {
-                    let mut body = div().pt(px(4.)).pl(px(12.)).flex().flex_col().gap(px(2.));
-                    for &ix in rows {
-                        body = body.child(one("host", ix, false, cx));
-                    }
-                    list = list.child(body);
-                }
-            }
+        Vec::new()
+    };
+    let flat_rows = rows::flatten(
+        s.hosts,
+        s.connections,
+        s.open,
+        s.collapsed_connections,
+        s.collapsed_groups,
+        s.query,
+        s.search_active,
+    );
+    let host_layout = layout(s.connections);
+    let show_tree_bar = !searching && host_layout.groups.len() >= 2;
+    let all_folded = rows::all_groups_collapsed(&host_layout, s.collapsed_groups);
+    let match_count = if searching {
+        Some(flat_rows.len())
+    } else {
+        None
+    };
+
+    let body: AnyElement = if s.hosts.is_empty() && s.open.is_empty() {
+        div()
+            .flex_1()
+            .min_h_0()
+            .px(px(8.))
+            .child(empty_state(t, cx))
+            .into_any_element()
+    } else if flat_rows.is_empty() {
+        div()
+            .flex_1()
+            .min_h_0()
+            .px(px(16.))
+            .pt(px(14.))
+            .text_size(px(12.))
+            .text_color(t.muted)
+            .child("No hosts match")
+            .into_any_element()
+    } else {
+        let rows_owned = flat_rows;
+        let open_owned: Vec<TabInfo> = s.open.to_vec();
+        let active_alias = s.active_alias.map(str::to_owned);
+        let active_index = s.active_index;
+        let collapsed_connections = s.collapsed_connections.to_vec();
+        let theme = *t;
+        let mut sessions_by_alias: HashMap<String, Vec<usize>> = HashMap::new();
+        for (ix, tab) in open_owned.iter().enumerate() {
+            sessions_by_alias
+                .entry(tab.alias.clone())
+                .or_default()
+                .push(ix);
         }
-    }
-    for ix in unsaved {
-        let alias = &s.open[ix].alias;
-        list = list.child(connection_rows(
-            "open-host",
-            ix,
-            alias,
-            None,
-            &sessions[alias.as_str()],
-            false,
-            s,
-            t,
-            cx,
-        ));
-    }
-    if s.hosts.is_empty() && s.open.is_empty() {
-        list = list.child(empty_state(t, cx));
-    }
+        uniform_list(
+            "hosts",
+            rows_owned.len(),
+            cx.processor(move |shell, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .map(|ix| {
+                        view::render_row(
+                            &rows_owned[ix],
+                            ix,
+                            shell.hosts(),
+                            &open_owned,
+                            &sessions_by_alias,
+                            active_alias.as_deref(),
+                            active_index,
+                            &collapsed_connections,
+                            &theme,
+                            cx,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(s.scroll)
+        .flex_1()
+        .w_full()
+        .h_full()
+        .min_h_0()
+        .px(px(8.))
+        .into_any_element()
+    };
+
     div()
         .w(px(s.width))
         .flex_none()
@@ -213,9 +248,15 @@ pub fn render(
         .min_h_0()
         .flex()
         .flex_col()
-        .child(header(s.active_alias.is_none(), t, cx))
-        .child(search_field(s.search, t, cx))
-        .child(list)
+        .child(header(s.active_alias.is_none(), s.hosts.len(), t, cx))
+        .child(search_field(s.search, searching, match_count, t, cx))
+        .when(!active_ws.is_empty(), |el| {
+            el.child(view::active_dock(&active_ws, s.active_alias, t, cx))
+        })
+        .when(show_tree_bar, |el| {
+            el.child(view::tree_toolbar(s.hosts.len(), all_folded, t, cx))
+        })
+        .child(body)
         .child(footer(t, cx))
 }
 
@@ -237,49 +278,88 @@ fn empty_state(t: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
                 .on_click(cx.listener(|s, _, w, cx| s.open_form(None, None, w, cx))),
         )
         .child(
-            div()
-                .id("empty-import")
-                .h(px(28.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .text_size(px(13.))
-                .hover_fade("import-ssh-config", t.row_hover, t.row_active)
-                .text_color(t.text)
-                .on_click(cx.listener(|s, _, w, cx| s.open_import(w, cx)))
-                .child("Import from ~/.ssh/config…"),
+            crate::settings_widgets::action_button(
+                t,
+                "empty-import",
+                "Import from ~/.ssh/config…",
+                false,
+            )
+            .on_click(cx.listener(|s, _, w, cx| s.open_import(w, cx))),
         )
 }
 
-/// zeron's `search_input_frame` (10 x 6 padding, 8 radius, 4 % ink) with a 13 pt magnifier.
 fn search_field(
     input: &Entity<TextInput>,
+    searching: bool,
+    match_count: Option<usize>,
     t: &Theme,
     cx: &mut Context<Shell>,
 ) -> impl IntoElement + use<> {
-    div().px(px(8.)).pb(px(4.)).child(
+    let search_badge = crate::keymap::badge(
+        cx.global::<crate::keymap::Keymap>()
+            .combo(crate::keymap::ShortcutId::SearchHosts),
+    );
+    div().px(px(8.)).pb(px(8.)).child(
         div()
+            .h(px(30.))
             .px(px(10.))
-            .py(px(6.))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .rounded(px(8.))
+            .gap(px(6.))
+            .rounded_full()
             .border_1()
-            .border_color(t.hairline)
+            .border_color(t.glass_rim())
             .bg(t.field_fill())
-            .text_size(px(13.))
+            .text_size(px(12.))
             .on_key_down(cx.listener(Shell::on_search_key))
             .child(icon(icons::SEARCH).size(px(13.)).text_color(t.muted))
-            .child(div().flex_1().min_w_0().child(input.clone())),
+            .child(div().flex_1().min_w_0().child(input.clone()))
+            .when_some(match_count, |el, n| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(10.5))
+                        .text_color(t.faint)
+                        .child(SharedString::from(n.to_string())),
+                )
+            })
+            .child(if searching {
+                div()
+                    .id("sidebar-search-clear")
+                    .flex_none()
+                    .size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|el| el.bg(t.row_active))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|s, _, _, cx| s.clear_search(cx)))
+                    .child(icon(icons::CLOSE).size(px(11.)).text_color(t.muted))
+                    .into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(t.faint)
+                    .child(SharedString::from(search_badge))
+                    .into_any_element()
+            }),
     )
 }
 
 /// zeron's project-header row: the title and a 24 pt + button.
-fn header(selected: bool, t: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn header(
+    selected: bool,
+    total_hosts: usize,
+    t: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
+    let new_key = crate::keymap::badge(
+        cx.global::<crate::keymap::Keymap>()
+            .combo(crate::keymap::ShortcutId::NewConnection),
+    );
     div()
         .px(px(8.))
         .py(px(6.))
@@ -291,67 +371,54 @@ fn header(selected: bool, t: &Theme, cx: &mut Context<Shell>) -> impl IntoElemen
                 .id("connections-overview")
                 .flex_1()
                 .min_w_0()
-                .h(px(32.))
-                .px(px(8.))
-                .rounded(px(8.))
+                .h(px(28.))
+                .px(px(10.))
+                .rounded(px(7.))
+                .when(selected && t.high_contrast, |el| {
+                    el.border_1().border_color(t.glass_rim())
+                })
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .cursor_pointer()
                 .when(selected, |el| el.bg(t.row_active))
-                .hover(|el| el.bg(t.row_hover))
+                .when(!selected, |el| {
+                    el.hover_fade(
+                        "sidebar-connections",
+                        gpui::transparent_black(),
+                        t.row_hover,
+                    )
+                })
                 .on_click(cx.listener(|s, _, w, cx| s.show_connections(w, cx)))
-                .text_size(px(13.))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(t.text)
-                .child(icon(icons::HOME).size(px(16.)).text_color(t.muted))
-                .child("Connections"),
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(if selected {
+                    t.text
+                } else {
+                    t.text.opacity(crate::theme::by_dpi(0.76, 0.90))
+                })
+                .child(icon(icons::HOME).size(px(14.)).text_color(if selected {
+                    t.text.opacity(0.85)
+                } else {
+                    t.muted.opacity(0.8)
+                }))
+                .child(div().flex_1().min_w_0().truncate().child("Connections"))
+                .when(total_hosts > 0, |el| {
+                    el.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(t.faint)
+                            .child(SharedString::from(total_hosts.to_string())),
+                    )
+                }),
         )
         .child(
-            icon_button("new-connection", icons::PLUS, 24., 16., t)
-                .icon_button("New connection", t)
+            icon_button("new-connection", icons::PLUS, 24., 14.5, t)
+                .icon_button_shortcut("New connection", new_key, t)
                 .on_click(cx.listener(|s, _, w, cx| s.open_form(None, None, w, cx))),
         )
-}
-
-/// A section label with zeron's collapse chevron (12 pt, rotated a quarter turn when open).
-/// A group is the same header, indented.
-fn section_header(
-    id: impl Into<gpui::ElementId>,
-    label: SharedString,
-    collapsed: bool,
-    nested: bool,
-    t: &Theme,
-    cx: &mut Context<Shell>,
-    on_toggle: impl Fn(&mut Shell, &mut Context<Shell>) + 'static,
-) -> gpui::Stateful<gpui::Div> {
-    let faint = t.muted.opacity(crate::theme::by_dpi(0.7, 1.0));
-    let id = id.into();
-    let key = format!("section-{id}");
-    div()
-        .id(id)
-        .mt(px(if nested { 4. } else { 12. }))
-        .h(px(28.))
-        .px(px(8.))
-        .when(nested, |el| el.ml(px(12.)))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(8.))
-        .cursor_pointer()
-        .hover_fade(key, gpui::transparent_black(), t.row_hover)
-        .on_click(cx.listener(move |s, _, _, cx| on_toggle(s, cx)))
-        .child(
-            icon(icons::CHEVRON_RIGHT)
-                .size(px(12.))
-                .text_color(faint)
-                .with_transformation(Transformation::rotate(percentage(if collapsed {
-                    0.0
-                } else {
-                    0.25
-                }))),
-        )
-        .child(div().text_size(px(12.)).text_color(faint).child(label))
 }
 
 /// The session status dot, in a fixed slot so session titles line up.
@@ -382,247 +449,16 @@ pub(crate) fn status_dot(status: Option<Dot>, t: &Theme) -> impl IntoElement + u
         })
 }
 
-/// Connection header and its visible sessions. Session actions retain their global tab indices.
-#[allow(clippy::too_many_arguments)]
-fn connection_rows(
-    scope: &'static str,
-    ix: usize,
-    alias: &str,
-    host: Option<&HostEntry>,
-    sessions: &[usize],
-    top: bool,
-    state: &SidebarState<'_>,
-    t: &Theme,
-    cx: &mut Context<Shell>,
-) -> impl IntoElement + use<> {
-    let target = alias.to_owned();
-    let folded = state.collapsed_connections.iter().any(|name| name == alias);
-    let only_session = match sessions {
-        [ix] if state.open[*ix].title.is_none() => Some(&state.open[*ix]),
-        _ => None,
-    };
-    let show_children = !sessions.is_empty() && only_session.is_none();
-    let active = state.active_alias == Some(alias);
-    let group: SharedString = format!("host-row-{scope}-{ix}").into();
-    let meta_size = if crate::theme::low_dpi() { 12. } else { 11. };
-    let meta = host.and_then(|host| fit_meta(host, state.width - 61., meta_size));
-    let header =
-        div()
-            .id((scope, ix))
-            .group(group.clone())
-            .relative()
-            .h(px(if meta.is_some() { 44. } else { 32. }))
-            .px(px(8.))
-            .rounded(px(8.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .cursor_pointer()
-            .hover_fade(
-                format!("host-{scope}-{ix}"),
-                gpui::transparent_black(),
-                t.ink(0.11),
-            )
-            .when(top || (active && (folded || !show_children)), |el| {
-                el.bg(t.row_active)
-            })
-            .on_click(cx.listener(move |shell, _, window, cx| {
-                shell.select_connection(&target, window, cx);
-            }))
-            .child(if !show_children {
-                div()
-                    .size(px(15.))
-                    .flex_none()
-                    .child(status_dot(only_session.map(|tab| tab.dot), t))
-            } else {
-                let toggled = alias.to_owned();
-                div().size(px(15.)).flex_none().child(
-                    div()
-                        .id("connection-disclosure")
-                        .icon_button(
-                            if folded {
-                                "Show sessions"
-                            } else {
-                                "Hide sessions"
-                            },
-                            t,
-                        )
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            cx.stop_propagation();
-                            shell.toggle_connection_group(&toggled, cx);
-                        }))
-                        .child(
-                            icon(icons::CHEVRON_RIGHT)
-                                .size(px(12.))
-                                .text_color(t.muted)
-                                .with_transformation(Transformation::rotate(percentage(
-                                    if folded { 0. } else { 0.25 },
-                                ))),
-                        ),
-                )
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(13.))
-                            .line_height(px(17.))
-                            .text_color(t.text)
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(alias.to_owned()),
-                    )
-                    .when_some(meta.clone(), |el, text| {
-                        el.child(
-                            div()
-                                .truncate()
-                                .text_size(px(meta_size))
-                                .line_height(px(14.))
-                                .text_color(t.muted)
-                                .child(text),
-                        )
-                    }),
-            )
-            .when(host.is_none() && only_session.is_some(), |el| {
-                el.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |shell, e: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        shell.open_tab_menu(ix, e.position, cx);
-                    }),
-                )
-            })
-            .when_some(host, |el, host| {
-                let menu_host = host.clone();
-                let more_host = host.clone();
-                el.when(
-                    meta.as_deref() != Some(short_address(host).as_str()),
-                    |el| el.hint(address(host), t),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |shell, e: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        shell.open_host_menu(&menu_host, ix, e.position, cx);
-                    }),
-                )
-                .child(
-                    div()
-                        .id("host-more")
-                        .icon_button("Host actions", t)
-                        .absolute()
-                        .right(px(4.))
-                        .top(px(5.))
-                        .size(px(19.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(5.))
-                        .bg(t.popup)
-                        .invisible()
-                        .group_hover(group, |s| s.visible())
-                        .hover(|s| s.bg(t.ink(0.18)))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |shell, e: &gpui::ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            shell.open_host_menu(&more_host, ix, e.position(), cx);
-                        }))
-                        .child(
-                            icon(icons::MORE)
-                                .size(px(crate::theme::fit(19., 13.)))
-                                .text_color(t.muted),
-                        ),
-                )
-            });
-    let mut body = div().flex_none().flex().flex_col().child(header);
-    if show_children && !folded {
-        for (ordinal, &ix) in sessions.iter().enumerate() {
-            let tab = &state.open[ix];
-            body = body.child(
-                div()
-                    .id(("connection-session", ix))
-                    .relative()
-                    .ml(px(9.))
-                    .pl(px(20.))
-                    .h(px(30.))
-                    .pr(px(8.))
-                    .rounded(px(6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .cursor_pointer()
-                    .hover_fade(
-                        format!("connection-session-{ix}"),
-                        gpui::transparent_black(),
-                        t.row_hover,
-                    )
-                    .when(active && state.active_index == Some(ix), |el| {
-                        el.bg(t.row_active)
-                    })
-                    .on_click(
-                        cx.listener(move |shell, _, window, cx| shell.show_tab(ix, window, cx)),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |shell, e: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            shell.open_tab_menu(ix, e.position, cx);
-                        }),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(6.))
-                            .top_0()
-                            .w(px(8.))
-                            .h(px(15.))
-                            .border_l_1()
-                            .border_b_1()
-                            .rounded_bl(px(6.))
-                            .border_color(t.border),
-                    )
-                    .when(ordinal + 1 < sessions.len(), |el| {
-                        el.child(
-                            div()
-                                .absolute()
-                                .left(px(6.))
-                                .top_0()
-                                .bottom_0()
-                                .w(px(1.))
-                                .bg(t.border),
-                        )
-                    })
-                    .child(status_dot(Some(tab.dot), t))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.))
-                            .text_color(t.text)
-                            .child(tab.session_label(ordinal + 1)),
-                    ),
-            );
-        }
-    }
-    body
-}
-
-/// zeron's footer: a pill on the left (here: sync) and the settings gear on the right.
 fn footer(t: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+    let settings_key = crate::keymap::badge(
+        cx.global::<crate::keymap::Keymap>()
+            .combo(crate::keymap::ShortcutId::Settings),
+    );
     div()
         .px(px(8.))
-        .py(px(8.))
+        .py(px(6.))
+        .border_t_1()
+        .border_color(t.hairline)
         .flex()
         .items_center()
         .justify_between()
@@ -631,23 +467,27 @@ fn footer(t: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
             div()
                 .id("footer-sync")
                 .h(px(28.))
-                .px(px(8.))
+                .px(px(10.))
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .rounded(px(8.))
+                .rounded_full()
                 .cursor_pointer()
-                .text_size(px(13.))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(t.text.opacity(crate::theme::by_dpi(0.8, 0.9)))
-                .hover_fade("footer-sync", gpui::transparent_black(), t.ink(0.09))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(t.text.opacity(crate::theme::by_dpi(0.72, 0.88)))
+                .hover_fade("footer-sync", gpui::transparent_black(), t.row_hover)
                 .on_click(cx.listener(|s, _, w, cx| s.open_settings_at_sync(w, cx)))
-                .child(icon(icons::CLOUD).size(px(16.)).text_color(t.muted))
+                .child(
+                    icon(icons::CLOUD)
+                        .size(px(14.))
+                        .text_color(t.muted.opacity(0.8)),
+                )
                 .child("Sync"),
         )
         .child(
-            icon_button("footer-settings", icons::SETTINGS, 28., 15., t)
-                .icon_button("Settings", t)
+            icon_button("footer-settings", icons::SETTINGS, 28., 14.5, t)
+                .icon_button_shortcut("Settings", settings_key, t)
                 .on_click(cx.listener(|s, _, w, cx| s.toggle_settings(w, cx))),
         )
 }
@@ -668,7 +508,7 @@ pub fn icon_button(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(6.))
+        .rounded_full()
         .cursor_pointer()
         .hover_fade(key, gpui::transparent_black(), t.ink(0.11))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -695,6 +535,7 @@ pub fn address(host: &HostEntry) -> String {
 /// The meta that fits in a row `inner` px wide at `size` px text: the address, else the host
 /// without its port, else nothing. An address is never cut, so an IP never loses an octet; the
 /// full text stays in the row's hover tip. Digits in Geist run about 0.6 em.
+#[cfg(test)]
 fn fit_meta(host: &HostEntry, inner: f32, size: f32) -> Option<String> {
     let fits = |s: &str| s.chars().count() as f32 * size * 0.6 <= inner;
     let full = short_address(host);
@@ -709,6 +550,7 @@ fn fit_meta(host: &HostEntry, inner: f32, size: f32) -> Option<String> {
 
 /// The trailing meta: just the host (and a non-default port), as the user is usually the same.
 /// Empty when it would only repeat the name (configs that set HostName to the alias).
+#[cfg(test)]
 fn short_address(host: &HostEntry) -> String {
     let meta = match host.port {
         22 => host.host_name.clone(),

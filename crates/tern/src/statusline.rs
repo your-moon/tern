@@ -5,15 +5,29 @@
 
 use std::time::Duration;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{Div, Hsla, IntoElement, ParentElement, Styled, div, px};
 
 use crate::indicator::Dot;
-use crate::theme::Theme;
+use crate::theme::{MONO_FONT, Theme};
 
-/// zeron `SESSION_FOOTER_HEIGHT`.
+/// Compact footer height inside the workspace.
 pub const HEIGHT: f32 = 24.0;
 const SIDE_PAD: f32 = 10.0;
 const TEXT_SIZE: f32 = 11.0;
+
+/// Active session metadata displayed in the status strip.
+#[derive(Debug, Clone, Copy)]
+pub struct Strip<'a> {
+    pub label: &'a str,
+    pub dot: Dot,
+    pub logging: bool,
+    pub broadcasting: bool,
+    pub latency: Option<Duration>,
+    pub elapsed: Option<Duration>,
+    pub bg: Hsla,
+    pub foreground: Hsla,
+}
 
 /// `user@host:port`.
 pub fn host_label(user: &str, host: &str, port: u16) -> String {
@@ -61,64 +75,101 @@ pub fn format_latency(rtt: Duration) -> String {
 }
 
 /// The strip for one tab; `elapsed` is `None` until the session has connected.
-pub fn render(
-    t: &Theme,
-    label: &str,
-    dot: Dot,
-    latency: Option<Duration>,
-    elapsed: Option<Duration>,
-    bg: Hsla,
-    foreground: Hsla,
-) -> impl IntoElement + use<> {
-    let disc = div().size(px(6.)).rounded_full();
-    let marker = if dot.hollow() {
-        disc.border_1().border_color(dot.color(t))
+/// Numeric readouts use `MONO_FONT` with fixed min-widths so ticking values never jitter.
+pub fn render(t: &Theme, s: &Strip<'_>) -> impl IntoElement + use<> {
+    let disc = div().size(px(5.)).rounded_full();
+    let marker = if s.dot.hollow() {
+        disc.border_1().border_color(s.dot.color(t))
     } else {
-        disc.bg(dot.color(t))
+        disc.bg(s.dot.color(t))
     };
-    let part = |text: String| div().flex_none().child(text);
     let mut row: Div = div()
         .flex_none()
         .h(px(HEIGHT))
         .px(px(SIDE_PAD))
+        .border_t_1()
+        .border_color(t.hairline)
         .flex()
         .items_center()
-        .gap(px(12.))
-        .bg(bg)
+        .gap(px(10.))
+        .bg(s.bg)
         .text_size(px(TEXT_SIZE))
-        .text_color(foreground.opacity(0.72))
-        .child(
-            crate::icons::icon(crate::icons::SERVER)
-                .size(px(13.))
-                .text_color(foreground.opacity(0.72)),
-        )
+        .text_color(s.foreground.opacity(0.55))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_color(foreground.opacity(0.80))
-                .child(label.to_owned()),
+                .font_family(MONO_FONT)
+                .text_size(px(10.5))
+                .text_color(s.foreground.opacity(0.62))
+                .child(s.label.to_owned()),
         )
+        .when(s.broadcasting, |el| {
+            el.child(
+                div()
+                    .flex_none()
+                    .text_size(px(10.5))
+                    .text_color(t.warning)
+                    .child("Broadcasting"),
+            )
+        })
+        .when(s.logging, |el| {
+            el.child(
+                div()
+                    .flex_none()
+                    .text_size(px(10.5))
+                    .text_color(t.danger)
+                    .child("Recording"),
+            )
+        })
         .child(
             div()
                 .flex_none()
+                .h(px(18.))
+                .px(px(7.))
+                .rounded_full()
+                .border_1()
+                .border_color(t.hairline)
+                .bg(t.chip())
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(5.))
+                .text_size(px(10.5))
+                .text_color(s.foreground.opacity(0.75))
                 .child(marker)
-                .child(dot.label()),
+                .child(s.dot.label()),
         );
-    if let Some(rtt) = latency {
+    if let Some(rtt) = s.latency {
         let colour = match lag(rtt) {
-            Lag::Fine => foreground.opacity(0.72),
+            Lag::Fine => s.foreground.opacity(0.55),
             Lag::Slow => t.warning,
             Lag::Bad => t.danger,
         };
-        row = row.child(part(format_latency(rtt)).text_color(colour));
+        row = row.child(
+            div()
+                .flex_none()
+                .min_w(px(46.))
+                .flex()
+                .justify_end()
+                .font_family(MONO_FONT)
+                .text_size(px(10.5))
+                .text_color(colour)
+                .child(format_latency(rtt)),
+        );
     }
-    if let Some(elapsed) = elapsed {
-        row = row.child(part(format_elapsed(elapsed)));
+    if let Some(elapsed) = s.elapsed {
+        row = row.child(
+            div()
+                .flex_none()
+                .min_w(px(36.))
+                .flex()
+                .justify_end()
+                .font_family(MONO_FONT)
+                .text_size(px(10.5))
+                .text_color(s.foreground.opacity(0.48))
+                .child(format_elapsed(elapsed)),
+        );
     }
     row
 }

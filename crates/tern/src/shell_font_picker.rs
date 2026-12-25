@@ -1,6 +1,7 @@
 // Adapted from zeron apps/zgx/ui/screens/settings/appearance.luau (font_picker)
 // and apps/zgx/ui/ds/dropdown.luau (MIT).
 use super::{ContextMenu, FontTarget, Shell, font_families};
+use crate::hover::HoverFade as _;
 use crate::icons::{self, icon};
 use crate::text_input::{InputColors, TextInput};
 use gpui::prelude::*;
@@ -88,19 +89,19 @@ impl Shell {
                     .role(gpui::Role::Button)
                     .aria_label(label)
                     .tab_index(0)
-                    .h(px(26.))
+                    .h(px(30.))
                     .max_w(px(240.))
-                    .px(px(8.))
-                    .gap(px(4.))
+                    .px(px(12.))
+                    .gap(px(6.))
                     .flex()
                     .items_center()
-                    .rounded(px(6.))
-                    .text_size(px(12.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(t.glass_rim())
+                    .text_size(px(12.5))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(t.text)
-                    .bg(t.ink(if t.light { 0.05 } else { 0.08 }))
-                    .hover(|button| button.bg(t.row_hover))
-                    .active(|button| button.bg(t.row_active))
+                    .hover_fade(format!("font-btn-{id}"), t.popup, t.row_active)
                     .cursor_pointer()
                     .child(
                         div().min_w_0().truncate().child(

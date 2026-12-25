@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px,
 };
 
 use super::Shell;
-use crate::theme::{TITLEBAR_HEIGHT, hex};
+use crate::theme::TITLEBAR_HEIGHT;
 
 /// seed-design: "기본적으로 4초 동안 표시됩니다."
 pub const DEFAULT_DURATION: Duration = Duration::from_secs(4);
@@ -270,95 +270,77 @@ impl Shell {
             }
         };
         let toast = toast.clone();
-        let colors = Colors::for_theme(self.theme.light);
-        let icon = match toast.kind {
+        let t = self.theme;
+        let dot_color = match toast.kind {
             Kind::Default => None,
-            Kind::Positive => Some(("✓", colors.positive)),
-            Kind::Critical => Some(("!", colors.critical)),
+            Kind::Positive => Some(t.success),
+            Kind::Critical => Some(t.danger),
         };
         let viewport = window.viewport_size();
+        // Linear iPad floating frosted capsule toast: restrained, monochrome, specular rim.
         let card = div()
             .id("snackbar")
             .opacity(opacity)
             .mt(px(lift))
-            .w(px(464.0_f32.min(f32::from(viewport.width) - 16.0)))
-            .min_h(px(44.))
-            .p(px(10.))
-            .rounded(px(8.))
-            .bg(colors.background)
+            .max_w(px(464.0_f32.min(f32::from(viewport.width) - 24.0)))
+            .min_h(px(36.))
+            .px(px(14.))
+            .py(px(7.))
+            .rounded_full()
+            .border_1()
+            .border_color(t.glass_rim())
+            .bg(t.popup)
+            .shadow_lg()
             .flex()
             .items_center()
+            .gap(px(9.))
             .on_hover(cx.listener(|s, hovered: &bool, _, cx| {
                 if let Some((_, clock)) = s.toasts.showing.as_mut() {
                     clock.hover(*hovered, Instant::now());
                 }
                 cx.notify();
             }))
-            .when_some(icon, |el, (glyph, color)| {
-                el.child(
-                    div()
-                        .flex_none()
-                        .size(px(24.))
-                        .pr(px(2.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .size(px(18.))
-                                .rounded_full()
-                                .bg(color)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(colors.background)
-                                .child(glyph),
-                        ),
-                )
+            .when_some(dot_color, |el, color| {
+                el.child(div().flex_none().size(px(7.)).rounded_full().bg(color))
             })
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .px(px(6.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(10.))
-                    .child(
-                        // Takes the width the action leaves and wraps in it; without this a long
-                        // message ran past the card.
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(14.))
-                            .line_height(px(19.))
-                            .text_color(colors.text)
-                            .child(toast.message.clone()),
-                    )
-                    .when_some(toast.action.clone(), |el, (label, run)| {
-                        el.child(
-                            div()
-                                .id("snackbar-action")
-                                .flex_none()
-                                .cursor_pointer()
-                                .text_size(px(14.))
-                                .line_height(px(19.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(colors.action)
-                                .on_click(cx.listener(move |s, _, window, cx| {
-                                    run(s, window, cx);
-                                    if let Some((_, clock)) = s.toasts.showing.as_mut() {
-                                        clock.dismiss(Instant::now());
-                                    }
-                                    cx.notify();
-                                }))
-                                .child(label),
-                        )
-                    }),
-            );
+                    .text_size(px(12.5))
+                    .line_height(px(17.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(t.text)
+                    .child(toast.message.clone()),
+            )
+            .when_some(toast.action.clone(), |el, (label, run)| {
+                el.child(
+                    div()
+                        .id("snackbar-action")
+                        .flex_none()
+                        .h(px(22.))
+                        .px(px(9.))
+                        .rounded_full()
+                        .bg(t.chip())
+                        .border_1()
+                        .border_color(t.hairline)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t.text)
+                        .hover(|s| s.bg(t.row_active))
+                        .on_click(cx.listener(move |s, _, window, cx| {
+                            run(s, window, cx);
+                            if let Some((_, clock)) = s.toasts.showing.as_mut() {
+                                clock.dismiss(Instant::now());
+                            }
+                            cx.notify();
+                        }))
+                        .child(label),
+                )
+            });
         Some(
             deferred(
                 anchored()
@@ -375,50 +357,6 @@ impl Shell {
             .priority(3)
             .into_any_element(),
         )
-    }
-}
-
-/// seed-design's snackbar colours: an inverted neutral-solid surface, so it reads over the
-/// content behind it in either theme.
-struct Colors {
-    background: Hsla,
-    text: Hsla,
-    action: Hsla,
-    positive: Hsla,
-    critical: Hsla,
-}
-
-impl Colors {
-    fn for_theme(light: bool) -> Self {
-        if light { Self::light() } else { Self::dark() }
-    }
-
-    /// seed-design `theme-light` (packages/rootage/__generated__/color.json): bg-neutral-solid =
-    /// gray-900, fg-on-neutral-solid = gray-00, fg-positive = green-700, fg-critical = red-700.
-    /// The action is tern's dark-palette accent, which has the contrast the light accent lacks
-    /// on this dark surface.
-    fn light() -> Self {
-        Self {
-            background: hex(0x2a3038),
-            text: hex(0xffffff),
-            action: hex(0x8b7cf6),
-            positive: hex(0x079171),
-            critical: hex(0xfa342c),
-        }
-    }
-
-    /// seed-design `theme-dark`.
-    fn dark() -> Self {
-        Self {
-            // bg-neutral-solid = palette gray-1000, fg-on-neutral-solid = gray-100 (dark).
-            background: hex(0xf3f4f5),
-            text: hex(0x16171b),
-            // fg-brand in seed is its carrot orange; tern's brand is its accent.
-            action: hex(0x6d5ce8),
-            // fg-positive = green-700, fg-critical = red-700 (dark).
-            positive: hex(0x22b27f),
-            critical: hex(0xff6e60),
-        }
     }
 }
 

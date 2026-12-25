@@ -12,10 +12,10 @@ use crate::theme::{Theme, hex, on_accent_for};
 use crate::wallpaper_fx::accent_for;
 use crate::wallpaper_fx::contrast_ratio;
 
-/// How far the dominant colour is pre-mixed toward black in dark mode (zeron `tint_variant`).
-const DARK_PREMIX: f32 = 0.88;
-/// ...and toward white in light mode.
-const LIGHT_PREMIX: f32 = 0.94;
+/// How far the dominant colour is pre-mixed toward black in dark mode (Oklab space).
+const DARK_PREMIX: f32 = 0.72;
+/// ...and toward white in light mode (Oklab space).
+const LIGHT_PREMIX: f32 = 0.90;
 /// How far each surface moves toward that tint.
 const SURFACE_MIX: f32 = 0.4;
 /// WCAG AA for body text: what text, muted and faint text keep on every surface.
@@ -37,11 +37,69 @@ fn from_rgb(c: [u8; 3]) -> Hsla {
     hex(pack(c))
 }
 
-/// `a` moved `t` of the way toward `b`.
+fn srgb_to_linear(channel: u8) -> f32 {
+    let v = f32::from(channel) / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(v: f32) -> u8 {
+    let v = v.clamp(0.0, 1.0);
+    let s = if v <= 0.0031308 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+/// Björn Ottosson's Oklab transform: perceptual lightness and chroma without muddy sRGB midtones.
+fn rgb_to_oklab(c: [u8; 3]) -> [f32; 3] {
+    let (r, g, b) = (
+        srgb_to_linear(c[0]),
+        srgb_to_linear(c[1]),
+        srgb_to_linear(c[2]),
+    );
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_84 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+fn oklab_to_rgb(lab: [f32; 3]) -> [u8; 3] {
+    let [cap_l, a, b] = lab;
+    let l = (cap_l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m = (cap_l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s = (cap_l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    [
+        linear_to_srgb(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
+        linear_to_srgb(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s),
+        linear_to_srgb(-0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s),
+    ]
+}
+
+/// `a` moved `t` of the way toward `b` in perceptual Oklab space.
 fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
-    let ch = |i: usize| (f32::from(a[i]) * (1.0 - t) + f32::from(b[i]) * t).round() as u8;
-    [ch(0), ch(1), ch(2)]
+    if t <= 0.0 {
+        return a;
+    }
+    if t >= 1.0 {
+        return b;
+    }
+    let (la, lb) = (rgb_to_oklab(a), rgb_to_oklab(b));
+    oklab_to_rgb([
+        la[0] + (lb[0] - la[0]) * t,
+        la[1] + (lb[1] - la[1]) * t,
+        la[2] + (lb[2] - la[2]) * t,
+    ])
 }
 
 /// The dominant colour as the surfaces see it: mixed far toward black or white so it only
@@ -373,6 +431,24 @@ mod tests {
                     rgb_of(theme.on_accent)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn oklab_round_trips_primaries_and_keeps_endpoints_exact() {
+        for c in [
+            [0, 0, 0],
+            [255, 255, 255],
+            [220, 40, 30],
+            [30, 120, 230],
+            [240, 200, 60],
+        ] {
+            let back = oklab_to_rgb(rgb_to_oklab(c));
+            for i in 0..3 {
+                assert!(back[i].abs_diff(c[i]) <= 1, "{c:?} -> {back:?}");
+            }
+            assert_eq!(mix(c, [0, 0, 0], 0.0), c);
+            assert_eq!(mix(c, [255, 255, 255], 1.0), [255, 255, 255]);
         }
     }
 

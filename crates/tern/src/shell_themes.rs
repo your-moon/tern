@@ -270,64 +270,58 @@ impl Shell {
         } else {
             p.query.clone().into()
         };
-        let card = div()
-            .id("theme-picker")
-            .track_focus(&p.focus)
-            .w(px(640.0_f32.min(f32::from(viewport.width) - 32.0)))
-            .flex()
-            .flex_col()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .text_color(t.text)
-            .on_key_down(cx.listener(Self::on_theme_key))
-            .on_mouse_down_out(
-                cx.listener(|s, _, window, cx| s.close_theme_picker(false, window, cx)),
-            )
-            .child(
-                div()
-                    .px(px(16.))
-                    .pt(px(12.))
-                    .text_xs()
-                    .text_color(t.muted)
-                    .child(SharedString::from(title)),
-            )
-            .child(
-                div()
-                    .min_h(px(40.))
-                    .px(px(16.))
-                    .py(px(6.))
-                    .flex()
-                    .items_center()
-                    .border_b_1()
-                    .border_color(t.hairline)
-                    .text_size(px(14.))
-                    .when(p.query.is_empty(), |el| el.text_color(t.faint))
-                    .child(query),
-            )
-            .child(
-                div()
-                    .id("theme-results")
-                    .py(px(8.))
-                    .max_h(px(crate::picker::results_height(viewport)))
-                    .overflow_y_scroll()
-                    .track_scroll(&p.scroll)
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .children(rows),
-            )
-            .child(
-                div()
-                    .px(px(16.))
-                    .py(px(7.))
-                    .border_t_1()
-                    .border_color(t.hairline)
-                    .text_size(px(10.))
-                    .text_color(t.muted)
-                    .child("↑ ↓ preview · ↵ keep · Esc revert"),
-            );
+        let card = crate::ds::sheet_card(
+            &t,
+            "theme-picker",
+            640.0_f32.min(f32::from(viewport.width) - 32.0),
+        )
+        .track_focus(&p.focus)
+        .on_key_down(cx.listener(Self::on_theme_key))
+        .on_mouse_down_out(cx.listener(|s, _, window, cx| s.close_theme_picker(false, window, cx)))
+        .child(
+            div()
+                .px(px(18.))
+                .pt(px(13.))
+                .text_size(px(12.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(t.muted)
+                .child(title),
+        )
+        .child(
+            div()
+                .min_h(px(40.))
+                .px(px(16.))
+                .py(px(6.))
+                .flex()
+                .items_center()
+                .border_b_1()
+                .border_color(t.hairline)
+                .text_size(px(14.))
+                .when(p.query.is_empty(), |el| el.text_color(t.faint))
+                .child(query),
+        )
+        .child(
+            div()
+                .id("theme-results")
+                .py(px(8.))
+                .max_h(px(crate::picker::results_height(viewport)))
+                .overflow_y_scroll()
+                .track_scroll(&p.scroll)
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .children(rows),
+        )
+        .child(
+            div()
+                .px(px(16.))
+                .py(px(7.))
+                .border_t_1()
+                .border_color(t.hairline)
+                .text_size(px(10.))
+                .text_color(t.muted)
+                .child("↑ ↓ preview · ↵ keep · Esc revert"),
+        );
         Some(
             deferred(
                 anchored().position(point(px(0.), px(0.))).child(

@@ -65,7 +65,60 @@ pub struct Connection {
 /// What the form shows for keep-alive when the connection sets none; matches tern-ssh.
 pub const DEFAULT_KEEP_ALIVE: u32 = 30;
 
+/// Calm perimeter environment tier inferred from a connection's group or tags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Environment {
+    Production,
+    Staging,
+}
+
+impl Environment {
+    fn from_label(label: &str) -> Option<Self> {
+        let lower = label.trim().to_ascii_lowercase();
+        if matches!(lower.as_str(), "prod" | "production" | "live")
+            || lower.starts_with("prod-")
+            || lower.starts_with("prod ")
+            || lower.ends_with("-prod")
+        {
+            Some(Self::Production)
+        } else if matches!(lower.as_str(), "staging" | "stage" | "stg" | "preprod")
+            || lower.starts_with("staging-")
+            || lower.starts_with("stage-")
+        {
+            Some(Self::Staging)
+        } else {
+            None
+        }
+    }
+}
+
+/// Environment tier for the saved connection named `alias`, if any.
+pub fn environment_for(connections: &[Connection], alias: &str) -> Option<Environment> {
+    connections
+        .iter()
+        .find(|c| c.name == alias)
+        .and_then(Connection::environment)
+}
+
 impl Connection {
+    /// Environment inferred from tags first (most specific), then folder group.
+    pub fn environment(&self) -> Option<Environment> {
+        let mut staging = false;
+        for label in self
+            .tags
+            .iter()
+            .map(String::as_str)
+            .chain(self.group.as_deref())
+        {
+            match Environment::from_label(label) {
+                Some(Environment::Production) => return Some(Environment::Production),
+                Some(Environment::Staging) => staging = true,
+                None => {}
+            }
+        }
+        staging.then_some(Environment::Staging)
+    }
+
     /// The connection as a host entry, so it connects and lists like a `~/.ssh/config` host.
     /// A jump host named after another connection is not resolved here; see [`Self::entry_in`].
     pub fn entry(&self) -> HostEntry {

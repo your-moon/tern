@@ -1,78 +1,46 @@
 # UI spec
 
-tern's UI is modeled on zeron (https://github.com/zeronsh/zeron, MIT). Its feature list,
-`docs/research/feature-inventory.md`, and its native GPUI code (`crates/ui/src/`) are the reference.
-Reference screenshot: `apps/landing/public/assets/app-screenshot.jpg`.
+tern's interface combines [Linear's](https://linear.app/now/behind-the-latest-design-refresh) calm warm-neutral craft, `sar`'s tactile capsule/chip geometry, and GPUI's native 120 FPS rendering (with foundational shell/motion plumbing adapted from [zeron](https://github.com/zeronsh/zeron), MIT).
 
-## No-slop rules
+All shared design primitives live in `crates/tern/src/ds.rs` and tokens in `crates/tern/src/theme.rs`.
 
-- **Every number comes from zeron's source, never from eyeballing.** Each value below names where it came from.
-  When the inventory (written for the old Electron app) and the native code disagree, the native code wins.
-- **Nothing generic.** No stock gradients, no emoji in chrome, no default gpui-component look left
-  untouched, no placeholder buttons that do nothing. A control ships working or doesn't ship.
-- **Copy the implementation, not just the look.** Motion, sizing and the theme layer stack are taken
-  from zeron's `motion.rs` / `theme.rs` / `shell.rs` and adapted, with the attribution header.
-- **Checked by eye.** Each feature is accepted only after a screenshot of the running app is put next to
-  zeron's and looked at. Numbers that matter are measured from the running app.
+## Craft & anti-slop rules
 
-## Window shell
+- **Recessed chrome, focused canvas.** Inactive sidebar navigation stays a few notches dimmer than the active workspace so the Connections Directory and live terminal lead visually.
+- **Structure felt, not seen.** Soft hairlines frame primary surfaces; minor elements (property chips, tag chips, keycaps, standard active tabs) stay borderless unless High Contrast mode is enabled. Adjacent pill options use spacing rather than vertical dividers.
+- **Typography with restraint.** Geist for UI, Geist Mono strictly for real technical values (terminal cells, SSH commands, `user@host:port` addresses, jump routes, port forwards). Never use all-caps muted eyebrow headings or decorative monospace on counts.
+- **Smooth, consistent motion.** Controls use `hover_fade` (100 ms ease-out enter, 150 ms ease-out exit), never instant snap hovers. All looping animations and slides honor macOS Reduce Motion.
+- **Keyboard-first, mouse-second.** Every context menu captures focus (`↑`/`↓`/`↵`/`Esc`) and teaches its shortcuts with right-aligned keycaps; titlebar and sidebar icon controls expose shortcuts in tooltips.
+- **Verified by eye.** Every visual change is rendered with `--features dev-shots` and inspected on real screenshots in both light and dark modes before shipping.
 
-| Feature | Value | Source |
-| --- | --- | --- |
-| Default / min size | 1320×880, min 900×600 | inventory §1.1 |
-| Titlebar | transparent, custom-drawn strip, app owns drag | `crates/ui/src/lib.rs:393` |
-| Traffic lights | at (14, 14), 38px titlebar row | `lib.rs:398` (code wins over inventory's 14,15) |
-| Fullscreen | traffic lights hidden → chrome cluster reflows left | inventory §1.1 |
-| Window background | macOS `Blurred`, frosted shell; opaque elsewhere | `theme.rs:1130`, `lib.rs:423` |
-| Glass | blur 44, saturate 1.8, brightness 1.18 | inventory §1.12 |
-| Type | Geist (UI), Geist Mono (terminal) | inventory §1.12 |
-| Surfaces | `bg` → `surface` (+1 step) → `surface_raised` → `overlay`; hairline white borders | `theme.rs:610-640` |
+## Palette & Contrast (`crates/tern/src/theme.rs`)
 
-## Sidebar (hosts instead of sessions)
+| Token | Dark (Standard) | Light (Standard) | High Contrast |
+| --- | --- | --- | --- |
+| `shell` (sidebar / chrome) | `#131314` | `#F4F4F3` | Same base, elevated ink & rims |
+| `terminal_background` (canvas) | `#0E0E0F` | `#FDFDFC` | Same base |
+| `popup` (sheets / pills / menus) | `#1C1C1E` | `#FFFFFF` | Same base |
+| `chip` (tactile chips / keycaps) | `#212123` | `#EFEFEE` | Outlined with `hairline` |
+| `text` / `muted` / `faint` | `#F1F1F2` / `#949498` / `#6E6E73` | `#1A1A1C` / `#5B5B60` / `#76767C` | Boosted muted (`#C4C4CC` / `#3A3A42`) & faint (`#A1A1AA` / `#52525B`) |
+| `glass_rim` | `rgba(255,255,255,0.08)` | `rgba(0,0,0,0.11)` | Solid legibility rim (`0.44` dark / `0.42` light) |
+| `accent` / `success` / `warning` / `danger` | `#7985FF` / `#4CB782` / `#F2C94C` / `#EB5757` | `#5E6AD2` / `#2E9E5B` / `#C78A00` / `#D93C3C` | Preserved (WCAG >= 4.5:1 text) |
 
-| Feature | Value | Source |
-| --- | --- | --- |
-| Width | drag-resize 208–400px, default 256, persisted | inventory §1.3 |
-| Collapse | width → 0 over 200ms ease-out; main pane goes full-bleed (radius/border melt) | inventory §1.3 |
-| Separator | double-click resets width; arrow keys nudge ±16px | inventory §1.3 |
-| Rows | host alias, `user@host`, live status dot (connected / connecting / error) | §1.6, adapted |
-| Grouping | flat or grouped (ssh config file / tag), persisted | §1.6 |
-| Row menu | Connect, Connect in new tab, Edit, Duplicate, Delete | §1.6 Rename/Archive/Delete, adapted |
-| Re-sort | rows glide to new position, 260ms cubic-bezier(0.22,1,0.36,1) | §1.6, `motion.rs` |
-| Edges | fade masks, no visible scrollbar | §1.6 |
+## Geometry & Primitives (`crates/tern/src/ds.rs`)
 
-## Tabs and terminal
+- **Radii:** `RADIUS_SHEET = 16px` (modals, command palettes), `RADIUS_CARD = 12px` (settings cards, context menus), `RADIUS_FIELD = 10px` (form inputs), `RADIUS_ROW = 9px` (directory rows), `rounded_full()` (titlebar `glass_pill`, `circle_button`, `pill_button`, session tabs, floating capsule toasts, property/tag chips).
+- **Window shell:** 1320×880 default (min 900×600), 40px custom titlebar with frosted left (`Sidebar / Back / Forward`) and right (`⌘K / SFTP / Snippets`) `glass_pill` clusters; macOS vibrancy behind `GLASS_ALPHA = 0.82` (opaque on 1x displays or OS Reduce Transparency).
 
-| Feature | Value | Source |
-| --- | --- | --- |
-| Tabs | in the titlebar strip; drag-reorder with 150ms sliding transforms (`TAB_SLIDE`) | §1.10, `motion.rs` |
-| Tab actions | middle-click close, `+` new connection, Cmd+1…9, Cmd+Shift+[ / ] | §1.10, adapted |
-| Tab state | title from OSC title, status dot, "[disconnected: reason]" banner + Reconnect | §1.10 "[process exited N]", adapted |
-| Input coalescing | 12ms | §1.10 |
-| Resize debounce | 80ms | §1.10 |
-| Terminal bg | #090909 + full ANSI palette from the theme | §1.10 |
-| Reconnect | backoff, keeps scrollback | §1.10 |
+## Fleet Scalability (100–500+ Hosts)
 
-## Overlays and motion
+- **Virtualized lists (`gpui::uniform_list`):** Sidebar host tree (`27px` rows), Connections Directory (`42px` rows), `⌘K` host picker (`40px` rows), and SFTP browser (`27px` rows) render lazily so large fleets stay at 120 FPS.
+- **Pinned Active dock:** Live sessions stay pinned at the top of the sidebar above the collapsible group tree (`Collapse all` / `Expand all`), with live status dots surfaced on collapsed group headers.
+- **Connections Directory & Host Inspector:** Fixed header with inline count, pill filter bar + `All / Active / Recent` scope + `Sort` cycle, filtered group tabs, and a 304px docked Host Inspector showing copyable `ssh` command, open sessions, properties, tags, jump routes, and port forwards.
+- **Unified faceted search:** `@active`, `#tag`, and `g:group` tokens work across the Connections Directory, `⌘K` palette, and sidebar search.
 
-| Feature | Value | Source |
-| --- | --- | --- |
-| Menus / popovers | `menu-in` 0.14s, scale 0.96 + translateY −2, origin tracks anchor | §1.12 |
-| Dialogs (password, host key) | `dialog-in` 0.18s, scale 0.96→1 | §1.12 |
-| Entrances | `fade-in` 0.5s cubic-bezier(0.16,1,0.3,1), translateY 4→0 | §1.12 |
-| Quick fades | 0.15s | §1.12 |
-| Reduced motion | honours the OS setting; all motion off | §1.12 |
-| Connecting indicator | zeron-pulse cell wave, 2.4s, staggered opacity 0.08→1 | §1.12 |
+## Status Indicators (`crates/tern/src/indicator.rs`)
 
-## Keyboard
-
-| Feature | Value | Source |
-| --- | --- | --- |
-| Toggle sidebar | Cmd+S | §1.4 |
-| Host picker / palette | Cmd+K, fuzzy search over hosts | zeron `pickers.rs`, adapted |
-| Customisable | click-to-record combo, conflict detection, per-row Reset, Restore defaults | §1.4 |
-
-## Later (not in the first version)
-
-- Right pane: SFTP file browser, same resize/transition rules as zeron's diff pane (360–760px, default 520, cap 52%).
-- Theme library with VS Code theme import (zeron `crates/theme/src/vscode.rs`).
+Every session state differs by colour, shape, motion, and text:
+- **Connecting:** accent pulsing dot (`2.4s` sine breath, still under Reduce Motion)
+- **Waiting for your answer:** hollow amber ring (host-key, password, passphrase, or connected-state vault prompts)
+- **Connected:** solid green dot
+- **Idle / Closed:** faint or danger dot

@@ -34,15 +34,15 @@ impl Shell {
             .and_then(|name| crate::theme::themes::find(name))
     }
 
-    /// Switches the palette when the chosen appearance (or the system's, for System) differs
-    /// from the one showing, and restyles everything that holds a colour: open terminals, text
-    /// fields, the wallpaper tint.
+    /// Switches the palette when the chosen appearance or contrast mode differs from the one
+    /// showing, and restyles everything that holds a colour: open terminals, text fields, tint.
     pub(crate) fn apply_appearance(&mut self, cx: &mut Context<Self>) {
         let light = self.settings.appearance.is_light(self.system_light);
-        if light == self.theme.light {
+        let high_contrast = self.settings.high_contrast;
+        if light == self.theme.light && high_contrast == self.theme.high_contrast {
             return;
         }
-        self.theme = Theme::zeron(light);
+        self.theme = Theme::with_contrast(light, high_contrast);
         self.refresh_theme(cx);
         self.install_input_colors(cx);
         self.restyle_tabs(cx);
@@ -102,6 +102,26 @@ impl Shell {
         self.restyle_tabs(cx);
     }
 
+    pub(super) fn render_picker(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let picker = self.picker.as_ref()?;
+        let live = self.live_host_status(cx);
+        Some(crate::picker::render(
+            picker,
+            &self.hosts,
+            &self.connections,
+            &self.picker_matches(cx),
+            &self.recent_aliases(),
+            &live,
+            window.viewport_size(),
+            &self.theme,
+            cx,
+        ))
+    }
+
     /// Background of the main panel: the active tab's scheme, so no seam shows around it.
     pub(super) fn panel_background(&self) -> gpui::Hsla {
         match self.tabs.get(self.active) {
@@ -118,14 +138,19 @@ impl Shell {
         let tab = self.tabs.get(self.active)?;
         let session = tab.session().read(cx);
         let palette = self.terminal_theme(&tab.alias);
+        let label = session.label();
         Some(statusline::render(
             &self.theme,
-            &session.label(),
-            Dot::of(&session.status, session.is_asking()),
-            session.latency(),
-            session.elapsed(),
-            self.veil(palette.background),
-            palette.foreground,
+            &statusline::Strip {
+                label: &label,
+                dot: Dot::of(&session.status, session.is_asking()),
+                logging: session.is_logging(),
+                broadcasting: self.is_broadcasting(tab.id),
+                latency: session.latency(),
+                elapsed: session.elapsed(),
+                bg: self.veil(palette.background),
+                foreground: palette.foreground,
+            },
         ))
     }
 
@@ -196,7 +221,9 @@ impl Shell {
     /// nothing behind the window may show).
     pub(super) fn sync_frame(&mut self, window: &mut Window) {
         self.frame.scale = window.scale_factor();
-        let blurred = crate::theme::BLURS_BEHIND && !self.has_wallpaper();
+        let blurred = crate::theme::BLURS_BEHIND
+            && !crate::theme::reduce_transparency()
+            && !self.has_wallpaper();
         if self.frame.blurred != Some(blurred) {
             self.frame.blurred = Some(blurred);
             window.set_background_appearance(if blurred {
@@ -241,7 +268,7 @@ impl Shell {
         self.window_fill().map(|alpha| colour.opacity(alpha))
     }
 
-    /// Sidebar flush with the window and the adjoining workspace.
+    /// Recessed sidebar sitting cleanly on the window shell.
     pub(super) fn side_tile(&self, width: f32, content: impl IntoElement) -> gpui::Div {
         div()
             .flex_none()
@@ -249,30 +276,28 @@ impl Shell {
             .w(px(width))
             .min_h_0()
             .overflow_hidden()
-            .bg(if self.settings_page.is_some() {
-                self.tile_tint(self.theme.page_surface())
-                    .unwrap_or(self.theme.page_surface())
-            } else if let Some(veil) = self.tile_tint(self.theme.shell) {
-                veil
-            } else if crate::theme::BLURS_BEHIND && !crate::theme::low_dpi() {
-                gpui::rgba(if self.theme.light {
-                    0x1a1a1a0d
-                } else {
-                    0xebebeb0d
-                })
-                .into()
-            } else {
-                self.theme.page_surface()
-            })
+            .when_some(self.tile_tint(self.theme.shell), |el, veil| el.bg(veil))
             .child(content)
     }
 
-    /// The terminal paints its own translucent background over a wallpaper.
+    /// Quiet inset workspace framed by a single whisper-thin hairline.
     pub(super) fn main_tile(&self, panel: Hsla) -> gpui::Div {
         let shows_terminal = self.tabs.get(self.active).is_some() && self.settings_page.is_none();
         let tint = self.tile_tint(panel);
+        let inset = crate::theme::PANEL_INSET;
+        let left_inset = if self.settings.sidebar_collapsed && self.sidebar_tween.is_none() {
+            inset
+        } else {
+            0.0
+        };
         div()
             .flex_1()
+            .ml(px(left_inset))
+            .mr(px(inset))
+            .mb(px(inset))
+            .rounded(px(crate::theme::PANEL_RADIUS))
+            .border_1()
+            .border_color(self.theme.hairline)
             .when(!shows_terminal || tint.is_none(), |el| {
                 el.bg(tint.unwrap_or(panel))
             })
