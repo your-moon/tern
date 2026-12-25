@@ -154,7 +154,7 @@ impl Shell {
     /// Rebuilds the palette: tern's own, or leaning toward the wallpaper's dominant colour when
     /// asked to. Restyles open terminals and text fields when it changed.
     pub(super) fn refresh_theme(&mut self, cx: &mut Context<Self>) {
-        let base = Theme::zeron(self.theme.light);
+        let base = Theme::with_contrast(self.theme.light, self.settings.high_contrast);
         let tint = self
             .settings
             .wallpaper_theme_colors

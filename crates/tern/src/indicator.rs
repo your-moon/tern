@@ -28,14 +28,14 @@ pub enum Tone {
 }
 
 impl Dot {
-    /// `asking` is whether a login question is open and waiting for the person to answer it.
+    /// `asking` is whether a login or vault question is open and waiting for the person to answer it.
     pub fn of(status: &Status, asking: bool) -> Dot {
         match status {
             Status::Idle => Dot::Idle,
-            Status::Connecting if asking => Dot::WaitingForInput,
+            Status::Closed => Dot::Closed,
+            Status::Connecting | Status::Connected if asking => Dot::WaitingForInput,
             Status::Connecting => Dot::Connecting,
             Status::Connected => Dot::Connected,
-            Status::Closed => Dot::Closed,
         }
     }
 
@@ -93,16 +93,17 @@ mod tests {
     ];
 
     #[test]
-    fn a_question_while_connecting_is_waiting_for_input() {
+    fn a_question_while_connecting_or_connected_is_waiting_for_input() {
         assert_eq!(Dot::of(&Status::Connecting, true), Dot::WaitingForInput);
+        assert_eq!(Dot::of(&Status::Connected, true), Dot::WaitingForInput);
         assert_eq!(Dot::of(&Status::Connecting, false), Dot::Connecting);
+        assert_eq!(Dot::of(&Status::Connected, false), Dot::Connected);
     }
 
     #[test]
-    fn a_question_does_not_change_the_other_states() {
+    fn a_question_does_not_change_dormant_states() {
         for asking in [false, true] {
             assert_eq!(Dot::of(&Status::Idle, asking), Dot::Idle);
-            assert_eq!(Dot::of(&Status::Connected, asking), Dot::Connected);
             assert_eq!(Dot::of(&Status::Closed, asking), Dot::Closed);
         }
     }

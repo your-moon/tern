@@ -246,6 +246,26 @@ fn an_old_hosts_file_without_group_or_tags_loads_and_round_trips() {
 }
 
 #[test]
+fn environment_is_inferred_from_tags_or_group_and_prod_wins() {
+    let mut c = conn("web-01", "10.0.0.1", "ops");
+    assert_eq!(c.environment(), None);
+
+    c.group = Some("Staging".into());
+    assert_eq!(c.environment(), Some(Environment::Staging));
+
+    c.tags = vec!["prod".into()];
+    assert_eq!(c.environment(), Some(Environment::Production));
+
+    c.tags.clear();
+    c.group = Some("Production".into());
+    assert_eq!(c.environment(), Some(Environment::Production));
+    assert_eq!(
+        environment_for(&[c], "web-01"),
+        Some(Environment::Production)
+    );
+}
+
+#[test]
 fn group_and_tags_survive_a_round_trip_and_are_cleaned() {
     let mut d = draft("web", "h", "", "u");
     d.group = "  Production ".into();

@@ -16,7 +16,7 @@ use tern_ssh::HostEntry;
 use crate::chrome::{self, DragGhost, SidebarResize, WidthTween};
 use crate::connections::{self, Connection};
 use crate::indicator::Dot;
-use crate::picker::{self, Picker, ToggleHostPicker};
+use crate::picker::{Picker, ToggleHostPicker};
 use crate::session::{Launch, Session, Status};
 use crate::settings::{self, SIDEBAR_DEFAULT, Settings};
 use crate::split::{self, PaneId};
@@ -52,6 +52,8 @@ pub(crate) use forwards_ui::FillPassword;
 pub(crate) use sftp_ui::ToggleSftp;
 #[path = "shell_wallpaper_gallery.rs"]
 mod gallery_ui;
+#[path = "shell_host_inspector.rs"]
+mod host_inspector;
 #[path = "shell_look.rs"]
 mod look;
 #[path = "shell_menu.rs"]
@@ -159,6 +161,7 @@ pub fn open_main_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
                 workspaces: workspaces::Workspaces::default(),
                 nav_tab_count: 0,
                 settings_search: settings_ui::NavSearch::new(&theme, cx),
+                settings_scroll: gpui::ScrollHandle::new(),
                 broadcast: None,
                 broadcast_picker: None,
                 panels: Default::default(),
@@ -258,6 +261,7 @@ pub struct Shell {
     workspaces: workspaces::Workspaces,
     nav_tab_count: usize,
     settings_search: settings_ui::NavSearch,
+    settings_scroll: gpui::ScrollHandle,
     broadcast: Option<broadcast_ui::Broadcast>,
     broadcast_picker: Option<broadcast_ui::BroadcastPicker>,
     panels: forwards_ui::Panels,
@@ -338,6 +342,7 @@ impl Tab {
 impl Shell {
     pub fn toggle_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         tracing::debug!(open = self.picker.is_some(), "picker_toggle");
+        self.intro_entered = true;
         if self.picker.is_some() {
             return self.close_picker(window, cx);
         }
@@ -476,7 +481,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(tab) = self.tabs.get(self.active) {
-            return self.render_panes(tab, cx);
+            return self.render_panes(tab, window, cx);
         }
         if self.workspaces.empty.is_some() {
             return self.empty_workspace(cx);
@@ -604,23 +609,7 @@ impl Render for Shell {
             &t,
             cx,
         );
-        let query = self.search_query(cx);
-        let sidebar = sidebar::render(
-            &sidebar::SidebarState {
-                hosts: &self.hosts,
-                connections: &self.connections,
-                open: &infos,
-                active_alias: active_alias.as_deref(),
-                active_index: infos.get(self.active).map(|_| self.active),
-                collapsed_connections: &self.workspaces.collapsed,
-                width: self.settings.sidebar_width,
-                collapsed_groups: &self.hostlist.collapsed_groups,
-                query: &query,
-                search: &self.hostlist.search,
-            },
-            &t,
-            cx,
-        );
+        let sidebar = self.render_sidebar(&infos, active_alias.as_deref(), &t, cx);
         let form = self.render_form(window, cx);
         let import = self.render_import(window, cx);
         let snippet_picker = self.render_snippet_picker(window, cx);
@@ -631,7 +620,7 @@ impl Render for Shell {
         let status_line = self.render_status_line(cx);
         let theme_picker = self.render_theme_picker(window, cx);
         let toast = self.render_toast(window, cx);
-        let context_menu = self.render_menu(cx);
+        let context_menu = self.render_menu(window, cx);
         let sidebar_now = self.sidebar_now();
         if self.sidebar_tween.is_some() {
             if sidebar_now == self.sidebar_target() {
@@ -721,6 +710,10 @@ impl Render for Shell {
                 if e.keystroke.key == "escape" && s.settings_page.is_some() && s.form.is_none() {
                     s.toggle_settings(w, cx);
                     cx.stop_propagation();
+                    return;
+                }
+                if s.on_overview_key(e, w, cx) {
+                    cx.stop_propagation();
                 }
             }))
             .on_action(cx.listener(|s, _: &IncreaseFontSize, _, cx| {
@@ -778,19 +771,9 @@ impl Render for Shell {
             .when_some(theme_picker, |el, p| el.child(p))
             .when_some(context_menu, |el, m| el.child(m))
             .when_some(self.render_broadcast_picker(cx), |el, p| el.child(p))
-            .children(self.render_panels(window, cx))
+            .children(self.render_panels(cx))
             .when_some(toast, |el, t| el.child(t))
-            .when_some(self.picker.as_ref(), |el, p| {
-                el.child(picker::render(
-                    p,
-                    &self.hosts,
-                    &self.picker_matches(),
-                    &self.recent_aliases(),
-                    window.viewport_size(),
-                    &t,
-                    cx,
-                ))
-            });
+            .when_some(self.render_picker(window, cx), |el, p| el.child(p));
         // Another frame while any hover fade is mid-flight (zeron drives it the same way).
         if crate::hover::fades_active() {
             window.request_animation_frame();

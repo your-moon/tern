@@ -39,9 +39,10 @@ Hosts, snippets and settings sync to a private Git repository you own, encrypted
 
 ## Also in the box
 
-- **Connections:** groups and tags, a one-time import from `~/.ssh/config`, ProxyJump chains, local, remote and SOCKS forwards, agent forwarding, and two-factor logins.
+- **Connections:** scalable directory for 100–500+ hosts with a docked Host Inspector, pinned Active dock, groups and tags, faceted `@active` / `#tag` / `g:group` search across `⌘K`, sidebar, and directory, one-time import from `~/.ssh/config`, ProxyJump chains, local/remote/SOCKS forwards, agent forwarding, and two-factor logins.
 - **Staying connected:** automatic reconnect after a network drop, but never after you type `exit`. A changed host key stops the connection and shows the exact `ssh-keygen -R` line to fix one you trust.
-- **Terminal:** tabs that reopen on launch, broadcast input to chosen tabs, ⌘-click links (including OSC 8), session logging, and a status line with latency.
+- **Terminal:** tabs that reopen on launch, broadcast input to chosen tabs, `⌘`-click links (including OSC 8), `sudo` and `sudo-rs` password fill (`⌘\`), session logging, and a status line with latency.
+- **Appearance & accessibility:** warm-neutral light and dark palettes, High Contrast mode (`Settings → Appearance → Contrast`), Reduce Motion support, and 725 bundled terminal colour schemes.
 - **Vault:** passwords and SSH keys in an age-encrypted file that unlocks with a PIN or the Keychain and locks when you're idle. A password command that arrives through sync must be approved once on each Mac.
 - **Sync:** runs on its own, merges per host when both Macs changed, and only asks about a real conflict.
 
@@ -60,7 +61,7 @@ Windows and Linux builds are on the [Releases](https://github.com/your-moon/tern
 
 ## Feedback
 
-tern is young (0.1.3), and I use it every day. If it's missing the one thing that keeps you on Termius, or something breaks, [open an issue](https://github.com/your-moon/tern/issues). I read all of them. Small fixes are very welcome too: the issues labelled [`good first issue`](https://github.com/your-moon/tern/labels/good%20first%20issue) are a good place to start.
+tern is young (0.3.0), and I use it every day. If it's missing the one thing that keeps you on Termius, or something breaks, [open an issue](https://github.com/your-moon/tern/issues). I read all of them. Small fixes are very welcome too: the issues labelled [`good first issue`](https://github.com/your-moon/tern/labels/good%20first%20issue) are a good place to start.
 
 ## Credits
 

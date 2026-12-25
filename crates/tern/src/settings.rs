@@ -51,6 +51,8 @@ impl AppearanceMode {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub appearance: AppearanceMode,
+    /// Linear-style high-contrast mode: solid outlines around glass capsules and stronger borders.
+    pub high_contrast: bool,
     /// The strip under the terminal: host, state, session time.
     pub show_status_line: bool,
     /// On a standard-density (1x) display: whole-pixel sizes, 1 px icon strokes, an opaque
@@ -137,6 +139,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: AppearanceMode::System,
+            high_contrast: false,
             show_status_line: true,
             sharp_text: true,
             sidebar_width: SIDEBAR_DEFAULT,
@@ -455,6 +458,7 @@ mod tests {
         let dir = temp_dir("roundtrip");
         let saved = Settings {
             appearance: AppearanceMode::Light,
+            high_contrast: true,
             show_status_line: false,
             sharp_text: false,
             sidebar_width: 312.0,

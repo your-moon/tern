@@ -155,10 +155,10 @@ impl Shell {
             list = list.child(
                 div()
                     .id(("import-row", ix))
-                    .px(px(8.))
+                    .px(px(10.))
                     .py(px(4.))
-                    .min_h(px(30.))
-                    .rounded(px(8.))
+                    .min_h(px(32.))
+                    .rounded(px(crate::ds::RADIUS_ROW))
                     .flex()
                     .items_center()
                     .gap(px(10.))
@@ -184,7 +184,7 @@ impl Shell {
                         div()
                             .flex_none()
                             .size(px(14.))
-                            .rounded(px(4.))
+                            .rounded_full()
                             .border_1()
                             .border_color(if on { t.accent } else { t.border })
                             .when(on, |el| el.bg(t.accent))
@@ -215,33 +215,51 @@ impl Shell {
             0 => "Import".to_owned(),
             n => format!("Import {n}"),
         };
-        let card = div()
-            .id("import-sheet")
-            .track_focus(&sheet.focus)
-            .w(px(520.0_f32.min(f32::from(viewport.width) - 32.0)))
-            .flex()
-            .flex_col()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .text_color(t.text)
-            .on_key_down(cx.listener(Self::on_import_key))
-            .child(
-                div()
-                    .px(px(16.))
-                    .py(px(12.))
-                    .border_b_1()
-                    .border_color(t.hairline)
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(div().text_size(px(14.)).child("Import from ~/.ssh/config"))
-                    .child(note(
-                        "Copies the checked hosts into tern once. The file is never read again or changed.",
-                        t,
-                    )),
-            )
+        let card = crate::ds::sheet_card(
+            t,
+            "import-sheet",
+            520.0_f32.min(f32::from(viewport.width) - 32.0),
+        )
+        .track_focus(&sheet.focus)
+        .on_key_down(cx.listener(Self::on_import_key))
+        .child(
+            div()
+                .px(px(18.))
+                .py(px(13.))
+                .border_b_1()
+                .border_color(t.hairline)
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child("Import from ~/.ssh/config"),
+                        )
+                        .child(note(
+                            "Copies the checked hosts into tern once. The file is never read again or changed.",
+                            t,
+                        )),
+                )
+                .child(
+                    crate::ds::circle_button(t, "import-close", 26.)
+                        .on_click(
+                            cx.listener(|shell, _, window, cx| shell.close_import(window, cx)),
+                        )
+                        .child(
+                            crate::icons::icon(crate::icons::CLOSE)
+                                .size(px(12.))
+                                .text_color(t.muted),
+                        ),
+                ),
+        )
             .child(list)
             .child(
                 div()

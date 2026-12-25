@@ -3,7 +3,7 @@
 //! The Settings page. ⌘, swaps the window body for it, as zeron does; Escape or Back returns.
 //! Every control writes `settings.json` at once.
 
-use crate::hover::Accessible as _;
+use crate::hover::{Accessible as _, HoverFade as _};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -95,6 +95,7 @@ impl Shell {
     }
 
     pub(crate) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.intro_entered = true;
         if self.settings_page.is_some() {
             self.leave_settings(window, cx);
             self.restore_focus(window, cx);
@@ -118,6 +119,7 @@ impl Shell {
         self.record_interceptor = None;
         self.record_notice = None;
         self.settings_page = Some(section);
+        self.settings_scroll.set_offset(gpui::point(px(0.), px(0.)));
         if section == Section::Sync {
             self.ensure_sync_ui(cx);
         }
@@ -157,6 +159,7 @@ impl Shell {
                 self.main_tile(self.theme.page_surface()).child(
                     div()
                         .id("settings-scroll")
+                        .track_scroll(&self.settings_scroll)
                         .flex_1()
                         .min_w_0()
                         .h_full()
@@ -195,7 +198,15 @@ impl Shell {
         let reduce = self.settings.reduce_motion;
         let show_status = self.settings.show_status_line;
         let sharp = self.settings.sharp_text;
-        let mut appearance_modes = div().flex().gap(px(6.));
+        let mut appearance_modes = div()
+            .p(px(2.))
+            .rounded_full()
+            .border_1()
+            .border_color(t.hairline)
+            .bg(t.field_fill())
+            .flex()
+            .items_center()
+            .gap(px(2.));
         for (id, label, mode) in [
             ("appearance-system", "System", AppearanceMode::System),
             ("appearance-light", "Light", AppearanceMode::Light),
@@ -203,21 +214,84 @@ impl Shell {
         ] {
             let selected = self.settings.appearance == mode;
             appearance_modes = appearance_modes.child(
-                w::button(&t, id, label)
-                    .when(selected, |el| {
-                        el.bg(if t.light {
-                            gpui::rgba(0xffffffeb).into()
-                        } else {
-                            t.ink(0.18)
-                        })
-                        .border_1()
-                        .border_color(t.border)
-                        .font_weight(gpui::FontWeight::MEDIUM)
+                div()
+                    .id(id)
+                    .h(px(24.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if selected {
+                        t.glass_rim()
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .when(selected, |el| el.bg(t.popup))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(px(11.5))
+                    .font_weight(if selected {
+                        gpui::FontWeight::MEDIUM
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .text_color(if selected { t.text } else { t.muted })
+                    .when(!selected, |el| {
+                        el.hover_fade(format!("set-{id}"), gpui::transparent_black(), t.row_hover)
                     })
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.update_settings(|st| st.appearance = mode, cx);
                         s.apply_appearance(cx);
-                    })),
+                    }))
+                    .child(label),
+            );
+        }
+        let high_contrast = self.settings.high_contrast;
+        let mut contrast_modes = div()
+            .p(px(2.))
+            .rounded_full()
+            .border_1()
+            .border_color(t.hairline)
+            .bg(t.field_fill())
+            .flex()
+            .items_center()
+            .gap(px(2.));
+        for (id, label, value) in [
+            ("contrast-standard", "Standard", false),
+            ("contrast-high", "High", true),
+        ] {
+            let selected = high_contrast == value;
+            contrast_modes = contrast_modes.child(
+                div()
+                    .id(id)
+                    .h(px(24.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if selected {
+                        t.glass_rim()
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .when(selected, |el| el.bg(t.popup))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(px(11.5))
+                    .font_weight(if selected {
+                        gpui::FontWeight::MEDIUM
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .text_color(if selected { t.text } else { t.muted })
+                    .when(!selected, |el| {
+                        el.hover_fade(format!("set-{id}"), gpui::transparent_black(), t.row_hover)
+                    })
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.update_settings(|st| st.high_contrast = value, cx);
+                        s.apply_appearance(cx);
+                    }))
+                    .child(label),
             );
         }
         w::page_column()
@@ -232,6 +306,13 @@ impl Shell {
                     "Appearance",
                     Some("System follows your device; the default terminal colours follow it too".into()),
                     appearance_modes,
+                ))
+                .child(w::row(
+                    &t,
+                    false,
+                    "Contrast",
+                    Some("High contrast draws solid rims on glass controls and strengthens borders and secondary text".into()),
+                    contrast_modes,
                 ))
                 .child(w::row(
                     &t,
@@ -386,22 +467,53 @@ impl Shell {
                         true,
                         "Switch to tab 1–9",
                         None,
-                        div().text_sm().text_color(t.muted).child(if cfg!(target_os = "macos") {
-                            "⌘1 … ⌘9"
-                        } else {
-                            "Alt+1 … Alt+9"
-                        }),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(crate::ds::kbd_chip(
+                                &t,
+                                if cfg!(target_os = "macos") {
+                                    "⌘1"
+                                } else {
+                                    "Alt+1"
+                                },
+                            ))
+                            .child(div().text_size(px(11.)).text_color(t.faint).child("…"))
+                            .child(crate::ds::kbd_chip(
+                                &t,
+                                if cfg!(target_os = "macos") {
+                                    "⌘9"
+                                } else {
+                                    "Alt+9"
+                                },
+                            )),
                     ))
                     .child(w::row(
                         &t,
                         false,
                         "Next / previous tab",
                         None,
-                        div().text_sm().text_color(t.muted).child(if cfg!(target_os = "macos") {
-                            "⌃Tab  ⌃⇧Tab"
-                        } else {
-                            "Ctrl+Tab  Ctrl+Shift+Tab"
-                        }),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .child(crate::ds::kbd_chip(
+                                &t,
+                                if cfg!(target_os = "macos") {
+                                    "⌃Tab"
+                                } else {
+                                    "Ctrl+Tab"
+                                },
+                            ))
+                            .child(crate::ds::kbd_chip(
+                                &t,
+                                if cfg!(target_os = "macos") {
+                                    "⌃⇧Tab"
+                                } else {
+                                    "Ctrl+Shift+Tab"
+                                },
+                            )),
                     ))
                     .child(w::row(
                         &t,
@@ -412,11 +524,20 @@ impl Shell {
                             "Quit"
                         },
                         None,
-                        div().text_sm().text_color(t.muted).child(if cfg!(target_os = "macos") {
-                            "⌘Q  ⌘H  ⌘M"
+                        if cfg!(target_os = "macos") {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(5.))
+                                .child(crate::ds::kbd_chip(&t, "⌘Q"))
+                                .child(crate::ds::kbd_chip(&t, "⌘H"))
+                                .child(crate::ds::kbd_chip(&t, "⌘M"))
                         } else {
-                            "Ctrl+Shift+Q"
-                        }),
+                            div()
+                                .flex()
+                                .items_center()
+                                .child(crate::ds::kbd_chip(&t, "Ctrl+Shift+Q"))
+                        },
                     )),
             ))
     }
@@ -571,7 +692,7 @@ impl Shell {
                     ))
                     .child(w::row(
                         &t,
-                        true,
+                        false,
                         "Check for updates",
                         Some(
                             "Once a day, ask GitHub for a newer release; tern never installs one"
