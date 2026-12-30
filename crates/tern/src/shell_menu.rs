@@ -7,8 +7,9 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px,
+    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, Point, SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred,
+    div, px,
 };
 use tern_ssh::{ConnectSpec, HostEntry};
 
@@ -32,6 +33,7 @@ enum Item {
     Action {
         icon: &'static str,
         label: SharedString,
+        shortcut: Option<SharedString>,
         destructive: bool,
         run: Run,
     },
@@ -46,6 +48,23 @@ fn action(
     Item::Action {
         icon,
         label: label.into(),
+        shortcut: None,
+        destructive: false,
+        run: Rc::new(run),
+    }
+}
+
+fn action_key(
+    icon: &'static str,
+    label: impl Into<SharedString>,
+    shortcut: impl Into<SharedString>,
+    run: impl Fn(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
+) -> Item {
+    let shortcut = shortcut.into();
+    Item::Action {
+        icon,
+        label: label.into(),
+        shortcut: (!shortcut.is_empty()).then_some(shortcut),
         destructive: false,
         run: Rc::new(run),
     }
@@ -59,6 +78,23 @@ fn destructive(
     Item::Action {
         icon,
         label: label.into(),
+        shortcut: None,
+        destructive: true,
+        run: Rc::new(run),
+    }
+}
+
+fn destructive_key(
+    icon: &'static str,
+    label: impl Into<SharedString>,
+    shortcut: impl Into<SharedString>,
+    run: impl Fn(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
+) -> Item {
+    let shortcut = shortcut.into();
+    Item::Action {
+        icon,
+        label: label.into(),
+        shortcut: (!shortcut.is_empty()).then_some(shortcut),
         destructive: true,
         run: Rc::new(run),
     }
@@ -72,6 +108,41 @@ pub(super) enum ContextMenu {
 pub(super) struct ActionMenu {
     position: Point<Pixels>,
     items: Vec<Item>,
+    focus: FocusHandle,
+    active: usize,
+}
+
+impl ActionMenu {
+    fn new(position: Point<Pixels>, items: Vec<Item>, cx: &mut Context<Shell>) -> Self {
+        let active = items
+            .iter()
+            .position(|item| matches!(item, Item::Action { .. }))
+            .unwrap_or(0);
+        Self {
+            position,
+            items,
+            focus: cx.focus_handle(),
+            active,
+        }
+    }
+
+    fn step(&mut self, delta: isize) {
+        let action_indices: Vec<usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, item)| matches!(item, Item::Action { .. }).then_some(ix))
+            .collect();
+        if action_indices.is_empty() {
+            return;
+        }
+        let pos = action_indices
+            .iter()
+            .position(|&ix| ix == self.active)
+            .unwrap_or(0);
+        let next = crate::tabs::step(pos, action_indices.len(), delta);
+        self.active = action_indices[next];
+    }
 }
 
 impl Shell {
@@ -85,15 +156,32 @@ impl Shell {
     ) {
         let alias = host.alias.clone();
         let connect = host.clone();
-        let mut items = vec![action(icons::TERMINAL, "Connect", move |s, w, cx| {
-            s.connect_host(connect.clone(), w, cx)
-        })];
+        let new_tab_key = if cfg!(target_os = "macos") {
+            "⌘↵"
+        } else {
+            "Ctrl+↵"
+        };
+        let mut items = vec![action_key(
+            icons::TERMINAL,
+            "Connect",
+            "↵",
+            move |s, w, cx| s.connect_host(connect.clone(), w, cx),
+        )];
         let fresh = host.clone();
-        items.push(action(icons::PLUS, "Open in new tab", move |s, w, cx| {
-            s.open_new_tab(&fresh, w, cx)
-        }));
+        items.push(action_key(
+            icons::PLUS,
+            "Open in new tab",
+            new_tab_key,
+            move |s, w, cx| s.open_new_tab(&fresh, w, cx),
+        ));
+        items.push(action_key(
+            icons::COPY,
+            "Copy SSH command",
+            "C",
+            move |s, _, cx| s.copy_ssh_command(editable, cx),
+        ));
         items.push(Item::Separator);
-        items.push(action(icons::PEN, "Edit…", move |s, w, cx| {
+        items.push(action_key(icons::PEN, "Edit…", "E", move |s, w, cx| {
             let draft = s.connection(editable);
             s.open_form(Some(editable), draft, w, cx);
         }));
@@ -107,7 +195,7 @@ impl Shell {
             s.confirm_delete = Some(editable);
             s.delete_connection(editable, cx);
         }));
-        self.context_menu = Some(ContextMenu::Actions(ActionMenu { position, items }));
+        self.context_menu = Some(ContextMenu::Actions(ActionMenu::new(position, items, cx)));
         cx.notify();
     }
 
@@ -163,9 +251,15 @@ impl Shell {
                 s.start_logging(ix, cx)
             }));
         }
-        items.push(action(icons::FOLDER, "Browse files", move |s, w, cx| {
-            s.open_sftp(ix, w, cx)
-        }));
+        let keymap = cx.global::<crate::keymap::Keymap>();
+        let sftp_key = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::BrowseFiles));
+        let close_key = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::CloseTab));
+        items.push(action_key(
+            icons::FOLDER,
+            "Browse files",
+            sftp_key,
+            move |s, w, cx| s.open_sftp(ix, w, cx),
+        ));
         items.push(action(icons::GLOBE, "Port forwards…", move |s, w, cx| {
             s.open_forwards_panel(ix, position, w, cx)
         }));
@@ -174,9 +268,12 @@ impl Shell {
             s.open_theme_picker(ThemeTarget::Host(theme_alias.clone()), w, cx)
         }));
         items.push(Item::Separator);
-        items.push(destructive(icons::CLOSE, "Close tab", move |s, w, cx| {
-            s.close_tab_at(ix, w, cx)
-        }));
+        items.push(destructive_key(
+            icons::CLOSE,
+            "Close tab",
+            close_key,
+            move |s, w, cx| s.close_tab_at(ix, w, cx),
+        ));
         if self.tabs.iter().filter(|tab| tab.alias == alias).count() > 1 {
             items.push(destructive(
                 icons::CLOSE,
@@ -184,7 +281,7 @@ impl Shell {
                 move |s, w, cx| s.close_other_tabs(ix, w, cx),
             ));
         }
-        self.context_menu = Some(ContextMenu::Actions(ActionMenu { position, items }));
+        self.context_menu = Some(ContextMenu::Actions(ActionMenu::new(position, items, cx)));
         cx.notify();
     }
 
@@ -206,12 +303,12 @@ impl Shell {
         items.push(destructive(icons::TRASH, "Delete", move |s, _, cx| {
             s.delete_secret(&key, cx)
         }));
-        self.context_menu = Some(ContextMenu::Actions(ActionMenu { position, items }));
+        self.context_menu = Some(ContextMenu::Actions(ActionMenu::new(position, items, cx)));
         cx.notify();
     }
 
     /// A second session to the same host, even when one is already open.
-    pub(super) fn open_new_tab(
+    pub(crate) fn open_new_tab(
         &mut self,
         host: &HostEntry,
         window: &mut Window,
@@ -241,71 +338,109 @@ impl Shell {
         }
     }
 
-    pub(super) fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn on_menu_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ContextMenu::Actions(menu)) = &mut self.context_menu else {
+            return;
+        };
+        match event.keystroke.key.as_str() {
+            "escape" => {
+                self.close_menu(cx);
+                self.restore_focus(window, cx);
+            }
+            "down" => {
+                menu.step(1);
+                cx.notify();
+            }
+            "up" => {
+                menu.step(-1);
+                cx.notify();
+            }
+            "enter" => {
+                let run = match menu.items.get(menu.active) {
+                    Some(Item::Action { run, .. }) => Some(run.clone()),
+                    _ => None,
+                };
+                self.context_menu = None;
+                if let Some(run) = run {
+                    run(self, window, cx);
+                } else {
+                    self.restore_focus(window, cx);
+                }
+                cx.notify();
+            }
+            _ => {}
+        }
+        // Always stop propagation while a context menu is open so typing never leaks into the
+        // live remote SSH shell underneath.
+        cx.stop_propagation();
+    }
+
+    pub(super) fn render_menu(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let menu = match self.context_menu.as_ref()? {
             ContextMenu::Actions(menu) => menu,
             ContextMenu::Fonts(menu) => return Some(self.render_font_menu(menu, cx)),
         };
+        if !menu.focus.is_focused(window) {
+            window.focus(&menu.focus, cx);
+        }
         let t = self.theme;
-        let mut card = div()
-            .id("context-menu")
-            .occlude()
-            .min_w(px(232.))
-            .max_w(px(360.))
-            .max_h(px(480.))
-            .overflow_y_scroll()
-            .p(px(4.))
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .shadow_lg()
-            .text_size(px(13.))
-            .text_color(t.text)
-            .on_mouse_down_out(cx.listener(|s, _, _, cx| s.close_menu(cx)));
+        let mut card = crate::ds::menu_card(&t, "context-menu")
+            .track_focus(&menu.focus)
+            .on_key_down(cx.listener(Self::on_menu_key))
+            .on_mouse_down_out(cx.listener(|s, _, w, cx| {
+                s.close_menu(cx);
+                s.restore_focus(w, cx);
+            }));
         for (ix, item) in menu.items.iter().enumerate() {
             card = match item {
                 Item::Separator => {
-                    card.child(div().h(px(1.)).mx(px(-4.)).my(px(2.)).bg(t.hairline))
+                    card.child(div().h(px(1.)).mx(px(-5.)).my(px(4.)).bg(t.hairline))
                 }
                 Item::Action {
                     icon: glyph,
                     label,
+                    shortcut,
                     destructive,
                     run,
                 } => {
                     let run = run.clone();
+                    let active = ix == menu.active;
                     card.child(
                         div()
                             .id(("menu-item", ix))
-                            .px(px(8.))
+                            .px(px(9.))
                             .min_h(px(28.))
-                            .rounded(px(4.))
+                            .rounded(px(7.))
                             .flex()
                             .items_center()
-                            .gap(px(10.))
+                            .gap(px(9.))
                             .cursor_pointer()
-                            .text_color(t.text.opacity(0.9))
+                            .text_color(t.text.opacity(0.92))
                             .when(*destructive, |el| el.text_color(t.danger))
                             .hover_fade(
                                 format!("menu-item-{ix}"),
                                 gpui::transparent_black(),
                                 t.row_active,
                             )
+                            .when(active, |el| el.bg(t.row_active))
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.context_menu = None;
                                 run(s, w, cx);
                                 cx.notify();
                             }))
-                            .child(icon(glyph).size(px(16.)).text_color(if *destructive {
+                            .child(icon(glyph).size(px(14.)).text_color(if *destructive {
                                 t.danger
                             } else {
                                 t.muted
                             }))
-                            .child(label.clone()),
+                            .child(div().flex_1().min_w_0().child(label.clone()))
+                            .when_some(shortcut.clone(), |el, key| {
+                                el.child(crate::ds::kbd_chip(&t, key))
+                            }),
                     )
                 }
             };

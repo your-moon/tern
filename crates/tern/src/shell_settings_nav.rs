@@ -51,17 +51,21 @@ impl NavSearch {
 fn matches(section: Section, query: &str) -> bool {
     let terms = match section {
         Section::Appearance => {
-            "appearance system light dark theme wallpaper interface font terminal font size motion reduce motion show status line sharper text on standard displays"
+            "appearance system light dark contrast high standard theme colour color wallpaper image scanlines ascii halftone dither effect visibility opacity fill interface font terminal font size motion reduce motion show status line sharper text on standard displays"
         }
         Section::Terminal => {
-            "terminal cursor blink font scrollback logging bell clipboard paste copy"
+            "terminal cursor shape block bar underline blink font nerd scrollback logging log session startup reopen tabs option meta bell visual flash dock bounce clipboard paste copy select middle click"
         }
-        Section::Shortcuts => "shortcuts keyboard keys bindings",
-        Section::Connections => "connections hosts ssh import",
-        Section::Snippets => "snippets commands",
-        Section::Vault => "vault password passphrase keychain lock",
-        Section::Sync => "sync git remote repository",
-        Section::About => "about version updates",
+        Section::Shortcuts => {
+            "shortcuts keyboard keys bindings picker split pane sidebar files sftp browse font bigger smaller reset password close next previous tab"
+        }
+        Section::Connections => "connections hosts ssh config import jump forwards group tags",
+        Section::Snippets => "snippets commands run insert",
+        Section::Vault => {
+            "vault ssh key ed25519 password passphrase pin keychain lock idle secret import generate encrypt"
+        }
+        Section::Sync => "sync git remote repository github gist token gh passphrase auto conflict",
+        Section::About => "about version updates check github release logs",
     };
     query.split_whitespace().all(|word| terms.contains(word))
 }
@@ -161,11 +165,15 @@ fn tab(th: &Theme, selected: bool, t: f32, id: &'static str, hover_key: String) 
         .flex_row()
         .items_center()
         .gap(px(8.))
-        .rounded(px(8.))
-        .px(px(SPACE_SM - 2.))
+        .rounded_full()
+        .px(px(11.))
         .py(px(4.))
-        .border_2()
-        .border_color(gpui::transparent_black())
+        .border_1()
+        .border_color(if selected {
+            th.glass_rim()
+        } else {
+            gpui::transparent_black()
+        })
         .min_h(px(32.))
         .flex_shrink_0()
         .text_size(theme::crisp(13.))
@@ -215,15 +223,16 @@ pub(super) fn render(
         .collect();
     let first_hit = visible.first().copied();
     let search = div()
-        .px(px(8.))
-        .py(px(6.))
+        .h(px(30.))
+        .px(px(10.))
         .flex()
         .items_center()
         .gap(px(8.))
-        .rounded(px(8.))
+        .rounded_full()
         .border_1()
-        .border_color(th.hairline)
+        .border_color(th.glass_rim())
         .bg(th.field_fill())
+        .text_size(px(12.))
         .on_key_down(
             cx.listener(move |shell, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "enter"

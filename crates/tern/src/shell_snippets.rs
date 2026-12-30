@@ -72,7 +72,7 @@ struct SnippetForm {
 impl Shell {
     // ---- picker -------------------------------------------------------------------------
 
-    pub(super) fn toggle_snippet_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_snippet_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.snippets.picker.is_some() {
             return self.close_snippet_picker(window, cx);
         }
@@ -163,7 +163,7 @@ impl Shell {
                 p.query.pop();
                 p.active = 0;
             }
-            Key::Pick => {
+            Key::Pick | Key::PickNewTab => {
                 if let Some(&ix) = matches.get(p.active) {
                     self.insert_snippet(ix, window, cx);
                 }
@@ -187,13 +187,12 @@ impl Shell {
         let active = p.active.min(matches.len().saturating_sub(1));
         let rows = matches.iter().enumerate().map(|(n, &ix)| {
             let s = &self.snippets.items[ix];
+            let runs = s.command.ends_with('\n');
             div()
                 .id(("snippet-pick", n))
-                .mx(px(4.))
-                .px(px(12.))
-                .py(px(4.))
-                .min_h(px(30.))
-                .rounded(px(10.))
+                .px(px(10.))
+                .h(px(34.))
+                .rounded(px(crate::ds::RADIUS_ROW))
                 .flex()
                 .items_center()
                 .gap(px(10.))
@@ -208,131 +207,129 @@ impl Shell {
                     cx.listener(move |shell, _, window, cx| shell.insert_snippet(ix, window, cx)),
                 )
                 .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(SharedString::from(s.name.clone())),
+                    picker::highlighted_text(&s.name, &p.query, t.muted, t.text)
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM),
                 )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_xs()
-                        .text_color(t.muted)
+                        .font_family(crate::theme::MONO_FONT)
+                        .text_size(px(11.))
+                        .text_color(t.faint)
                         .child(SharedString::from(snippets::preview(&s.command))),
                 )
+                .when(runs, |el| {
+                    el.child(
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(t.warning.opacity(0.14))
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(t.warning)
+                            .child("runs"),
+                    )
+                })
         });
         let query: SharedString = if p.query.is_empty() {
             "Insert a snippet…".into()
         } else {
             p.query.clone().into()
         };
-        let card = div()
-            .id("snippet-picker")
-            .track_focus(&p.focus)
-            .w(px(640.0_f32.min(f32::from(viewport.width) - 32.0)))
-            .flex()
-            .flex_col()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .text_color(t.text)
-            .on_key_down(cx.listener(Self::on_snippet_key))
-            .on_mouse_down_out(
-                cx.listener(|shell, _, window, cx| shell.close_snippet_picker(window, cx)),
-            )
-            .child(
-                div()
-                    .min_h(px(52.))
-                    .px(px(16.))
-                    .py(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .border_b_1()
-                    .border_color(t.hairline)
-                    .child(
+        let card = crate::ds::sheet_card(
+            t,
+            "snippet-picker",
+            540.0_f32.min(f32::from(viewport.width) - 32.0),
+        )
+        .track_focus(&p.focus)
+        .on_key_down(cx.listener(Self::on_snippet_key))
+        .on_mouse_down_out(
+            cx.listener(|shell, _, window, cx| shell.close_snippet_picker(window, cx)),
+        )
+        .child(
+            div()
+                .h(px(46.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .border_b_1()
+                .border_color(t.hairline)
+                .child(
+                    crate::icons::icon(crate::icons::FILE_CODE)
+                        .size(px(14.))
+                        .text_color(t.faint),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.5))
+                        .when(p.query.is_empty(), |el| el.text_color(t.faint))
+                        .child(query),
+                ),
+        )
+        .child(
+            div()
+                .id("snippet-results")
+                .p(px(5.))
+                .max_h(px(picker::results_height(viewport)))
+                .overflow_y_scroll()
+                .track_scroll(&p.scroll)
+                .flex()
+                .flex_col()
+                .children(rows)
+                .when(matches.is_empty(), |el| {
+                    if empty_state::listing(self.snippets.items.len(), matches.len())
+                        == Listing::Empty
+                    {
+                        return el.child(
+                            div().py(px(24.)).child(
+                                empty_state::view(t, empty_state::SNIPPETS, "No snippets yet.")
+                                    .gap(px(12.))
+                                    .child(
+                                        button("snippet-empty-open", "Add in Settings", true, t)
+                                            .on_click(cx.listener(|s, _, w, cx| {
+                                                s.close_snippet_picker(w, cx);
+                                                s.select_section(Section::Snippets, cx);
+                                                w.focus(&s.focus, cx);
+                                                cx.notify();
+                                            })),
+                                    ),
+                            ),
+                        );
+                    }
+                    el.child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .when(p.query.is_empty(), |el| el.text_color(t.faint))
-                            .child(query),
+                            .py(px(24.))
+                            .flex()
+                            .justify_center()
+                            .text_sm()
+                            .text_color(t.muted)
+                            .child("No snippets match"),
                     )
-                    .child(picker::kbd(
-                        SharedString::from(crate::keymap::badge(
-                            cx.global::<crate::keymap::Keymap>()
-                                .combo(crate::keymap::ShortcutId::Snippets),
-                        )),
-                        t,
-                    )),
-            )
-            .child(
-                div()
-                    .id("snippet-results")
-                    .py(px(8.))
-                    .max_h(px(picker::results_height(viewport)))
-                    .overflow_y_scroll()
-                    .track_scroll(&p.scroll)
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .children(rows)
-                    .when(matches.is_empty(), |el| {
-                        if empty_state::listing(self.snippets.items.len(), matches.len())
-                            == Listing::Empty
-                        {
-                            return el.child(
-                                div().py(px(24.)).child(
-                                    empty_state::view(t, empty_state::SNIPPETS, "No snippets yet.")
-                                        .gap(px(12.))
-                                        .child(
-                                            button(
-                                                "snippet-empty-open",
-                                                "Add in Settings",
-                                                true,
-                                                t,
-                                            )
-                                            .on_click(
-                                                cx.listener(|s, _, w, cx| {
-                                                    s.close_snippet_picker(w, cx);
-                                                    s.select_section(Section::Snippets, cx);
-                                                    w.focus(&s.focus, cx);
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                        ),
-                                ),
-                            );
-                        }
-                        el.child(
-                            div()
-                                .py(px(24.))
-                                .flex()
-                                .justify_center()
-                                .text_sm()
-                                .text_color(t.muted)
-                                .child("No snippets match"),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .px(px(16.))
-                    .py(px(7.))
-                    .border_t_1()
-                    .border_color(t.hairline)
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(picker::hint("↑ ↓", "Navigate", t))
-                    .child(picker::hint("↵", "Type it", t))
-                    .child(picker::hint("Esc", "Close", t))
-                    .child(div().text_size(px(10.)).text_color(t.faint).child(HINT)),
-            );
+                }),
+        )
+        .child(
+            div()
+                .px(px(16.))
+                .py(px(7.))
+                .border_t_1()
+                .border_color(t.hairline)
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(picker::hint("↑ ↓", "Navigate", t))
+                .child(picker::hint("↵", "Type it", t))
+                .child(picker::hint("Esc", "Close", t))
+                .child(div().text_size(px(10.)).text_color(t.faint).child(HINT)),
+        );
         Some(overlay(card.into_any_element(), viewport, t))
     }
 
@@ -379,9 +376,11 @@ impl Shell {
                     .items_center()
                     .justify_between()
                     .child(w::page_header(&t, "Snippets"))
-                    .child(w::button(&t, "snippet-new", "New snippet").on_click(
-                        cx.listener(|s, _, window, cx| s.open_snippet_form(None, window, cx)),
-                    )),
+                    .when(!empty, |el| {
+                        el.child(w::button(&t, "snippet-new", "New snippet").on_click(
+                            cx.listener(|s, _, window, cx| s.open_snippet_form(None, window, cx)),
+                        ))
+                    }),
             )
             .child(w::page_subtitle(
                 &t,
@@ -587,25 +586,39 @@ impl Shell {
                     .child(SharedString::from(e.clone())),
             );
         }
-        let card = div()
-            .id("snippet-form")
-            .w(px(460.0_f32.min(f32::from(viewport.width) - 32.0)))
-            .flex()
-            .flex_col()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .text_color(t.text)
+        let card =
+            crate::ds::sheet_card(
+                t,
+                "snippet-form",
+                460.0_f32.min(f32::from(viewport.width) - 32.0),
+            )
             .on_key_down(cx.listener(Self::on_snippet_form_key))
             .child(
                 div()
-                    .px(px(16.))
-                    .py(px(12.))
+                    .px(px(18.))
+                    .py(px(13.))
                     .border_b_1()
                     .border_color(t.hairline)
-                    .text_size(px(14.))
-                    .child(title),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(
+                        crate::ds::circle_button(t, "snippet-form-close", 26.)
+                            .on_click(cx.listener(|shell, _, window, cx| {
+                                shell.close_snippet_form(window, cx)
+                            }))
+                            .child(
+                                crate::icons::icon(crate::icons::CLOSE)
+                                    .size(px(12.))
+                                    .text_color(t.muted),
+                            ),
+                    ),
             )
             .child(body)
             .child(

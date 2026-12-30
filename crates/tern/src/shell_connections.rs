@@ -2,10 +2,11 @@
 //! Adding, editing and removing connections: the form, its vault step, and the list changes.
 
 use crate::hover::HoverFade as _;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, anchored, deferred, div, point, px,
+    AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, anchored, deferred, div, point, px,
 };
 use tern_ssh::SecretString;
 use tern_vault::{Key, Vault, VaultError};
@@ -190,7 +191,14 @@ impl Shell {
         let mut repaint: Vec<_> = form
             .fields()
             .into_iter()
-            .map(|f| cx.observe(f, |_, _, cx| cx.notify()))
+            .map(|f| {
+                cx.observe(f, |shell, _, cx| {
+                    if let Some(form) = shell.form.as_mut() {
+                        form.error = None;
+                    }
+                    cx.notify();
+                })
+            })
             .collect();
         // The vault is first needed when a password is typed; the Keychain gets its one try then.
         repaint.push(cx.observe(&form.password, |shell, password, cx| {
@@ -199,6 +207,7 @@ impl Shell {
             }
         }));
         let first = form.name.focus_handle(cx);
+        self.intro_entered = true;
         self.form = Some(ConnectionForm {
             _repaint: repaint,
             ..form
@@ -261,38 +270,46 @@ impl Shell {
         }
     }
 
-    fn visible_fields(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+    fn visible_fields(&self) -> Vec<Entity<TextInput>> {
+        let Some(form) = &self.form else {
+            return Vec::new();
+        };
+        let mut fields = vec![
+            form.name.clone(),
+            form.host.clone(),
+            form.port.clone(),
+            form.user.clone(),
+            form.key.clone(),
+            form.group.clone(),
+            form.tags.clone(),
+            form.password.clone(),
+        ];
+        // A collapsed section is skipped; its fields are not on screen to land on.
+        if form.advanced_open {
+            fields.extend([form.proxy_jump.clone(), form.keep_alive.clone()]);
+            fields.extend(form.forwards.iter().cloned());
+            fields.extend([
+                form.vault_key.clone(),
+                form.password_command.clone(),
+                form.sudo_password_command.clone(),
+            ]);
+        }
+        fields
+    }
+
+    fn visible_fields_with_vault(&self, cx: &gpui::App) -> Vec<Entity<TextInput>> {
         let Some(form) = &self.form else {
             return Vec::new();
         };
         let step = self.vault_step(cx);
-        let mut fields = vec![
-            &form.name,
-            &form.host,
-            &form.port,
-            &form.user,
-            &form.key,
-            &form.group,
-            &form.tags,
-            &form.password,
-        ];
-        // A collapsed section is skipped; its fields are not on screen to land on.
-        if form.advanced_open {
-            fields.extend([&form.proxy_jump, &form.keep_alive]);
-            fields.extend(&form.forwards);
-            fields.extend([
-                &form.vault_key,
-                &form.password_command,
-                &form.sudo_password_command,
-            ]);
-        }
+        let mut fields = self.visible_fields();
         if step != VaultStep::None {
-            fields.push(&form.vault_pass);
+            fields.push(form.vault_pass.clone());
         }
         if step == VaultStep::Create {
-            fields.push(&form.vault_repeat);
+            fields.push(form.vault_repeat.clone());
         }
-        fields.into_iter().map(|f| f.focus_handle(cx)).collect()
+        fields
     }
 
     fn on_form_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -300,10 +317,10 @@ impl Shell {
             "escape" => self.close_form(window, cx),
             "enter" => self.submit_form(window, cx),
             "tab" => {
-                let fields = self.visible_fields(cx);
+                let fields = self.visible_fields_with_vault(cx);
                 let at = fields
                     .iter()
-                    .position(|f| f.is_focused(window))
+                    .position(|f| f.focus_handle(cx).is_focused(window))
                     .unwrap_or(0);
                 let delta = if event.keystroke.modifiers.shift {
                     -1
@@ -312,7 +329,9 @@ impl Shell {
                 };
                 let next = crate::tabs::step(at, fields.len(), delta);
                 if let Some(f) = fields.get(next) {
-                    window.focus(f, cx);
+                    let handle = f.focus_handle(cx);
+                    window.focus(&handle, cx);
+                    f.update(cx, |input, cx| input.select_everything(cx));
                 }
             }
             _ => return,
@@ -533,21 +552,42 @@ impl Shell {
         } else {
             "New connection"
         };
+        let current_group = read(&form.group, cx);
         // Existing groups, one click to reuse a spelling instead of typing it again.
         let groups = div().flex().flex_wrap().gap(px(6.)).children(
             sidebar::group_names(&self.connections)
                 .into_iter()
                 .enumerate()
                 .map(|(n, name)| {
-                    let pick = name.clone();
+                    let selected = current_group.eq_ignore_ascii_case(&name);
+                    let pick = if selected {
+                        String::new()
+                    } else {
+                        name.clone()
+                    };
                     div()
                         .id(("group-chip", n))
-                        .px(px(8.))
-                        .py(px(2.))
-                        .rounded(px(6.))
+                        .h(px(24.))
+                        .px(px(10.))
+                        .rounded_full()
+                        .when(selected || t.high_contrast, |el| {
+                            el.border_1().border_color(t.glass_rim())
+                        })
+                        .flex()
+                        .items_center()
                         .text_xs()
-                        .text_color(t.muted)
-                        .hover_fade(format!("group-chip-{n}"), t.row_hover, t.row_active)
+                        .when(selected, |el| {
+                            el.font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(t.text)
+                                .bg(t.row_active)
+                        })
+                        .when(!selected, |el| {
+                            el.text_color(t.muted).hover_fade(
+                                format!("group-chip-{n}"),
+                                t.chip(),
+                                t.row_active,
+                            )
+                        })
                         .cursor_pointer()
                         .on_click(cx.listener(move |shell, _, _, cx| {
                             if let Some(form) = shell.form.as_ref() {
@@ -593,70 +633,77 @@ impl Shell {
             }
         }
         let busy = form.busy;
-        let card =
+        let card = crate::ds::sheet_card(
+            t,
+            "connection-form",
+            460.0_f32.min(f32::from(viewport.width) - 2. * FORM_MARGIN),
+        )
+        // The sheet never outgrows the window: the body scrolls between a header and
+        // a footer that stay put, so Save is always reachable.
+        .max_h(viewport.height - px(2. * FORM_MARGIN))
+        .on_key_down(cx.listener(Self::on_form_key))
+        .child(
             div()
-                .id("connection-form")
-                .w(px(
-                    460.0_f32.min(f32::from(viewport.width) - 2. * FORM_MARGIN)
-                ))
-                // The sheet never outgrows the window: the body scrolls between a header and
-                // a footer that stay put, so Save is always reachable.
-                .max_h(viewport.height - px(2. * FORM_MARGIN))
-                .overflow_hidden()
+                .flex_none()
+                .px(px(18.))
+                .py(px(13.))
+                .border_b_1()
+                .border_color(t.hairline)
                 .flex()
-                .flex_col()
-                .rounded(px(16.))
-                .border_1()
-                .border_color(t.border)
-                .bg(t.popup)
-                .text_color(t.text)
-                .on_key_down(cx.listener(Self::on_form_key))
+                .items_center()
+                .justify_between()
                 .child(
                     div()
-                        .flex_none()
-                        .px(px(16.))
-                        .py(px(12.))
-                        .border_b_1()
-                        .border_color(t.hairline)
-                        .text_size(px(14.))
+                        .text_size(px(15.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(title),
                 )
                 .child(
-                    div()
-                        .id("connection-form-body")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .child(body),
-                )
+                    crate::ds::circle_button(t, "form-close", 26.)
+                        .on_click(cx.listener(|shell, _, window, cx| shell.close_form(window, cx)))
+                        .child(
+                            crate::icons::icon(crate::icons::CLOSE)
+                                .size(px(12.))
+                                .text_color(t.muted),
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .id("connection-form-body")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(body),
+        )
+        .child(
+            div()
+                .flex_none()
+                .px(px(16.))
+                .py(px(10.))
+                .border_t_1()
+                .border_color(t.hairline)
+                .flex()
+                .items_center()
+                .gap(px(8.))
                 .child(
                     div()
-                        .flex_none()
-                        .px(px(16.))
-                        .py(px(10.))
-                        .border_t_1()
-                        .border_color(t.hairline)
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_color(t.danger)
-                                .children(form.error.clone().map(SharedString::from)),
-                        )
-                        .child(button("form-cancel", "Cancel", false, t).on_click(
-                            cx.listener(|shell, _, window, cx| shell.close_form(window, cx)),
-                        ))
-                        .child(
-                            button("form-save", if busy { "Saving…" } else { "Save" }, true, t)
-                                .on_click(cx.listener(|shell, _, window, cx| {
-                                    shell.submit_form(window, cx)
-                                })),
-                        ),
-                );
+                        .flex_1()
+                        .min_w_0()
+                        .text_xs()
+                        .text_color(t.danger)
+                        .children(form.error.clone().map(SharedString::from)),
+                )
+                .child(
+                    button("form-cancel", "Cancel", false, t)
+                        .on_click(cx.listener(|shell, _, window, cx| shell.close_form(window, cx))),
+                )
+                .child(
+                    button("form-save", if busy { "Saving…" } else { "Save" }, true, t).on_click(
+                        cx.listener(|shell, _, window, cx| shell.submit_form(window, cx)),
+                    ),
+                ),
+        );
         Some(
             deferred(
                 anchored().position(point(px(0.), px(0.))).child(
@@ -689,14 +736,14 @@ pub(super) fn row(
         .child(div().text_xs().text_color(t.muted).child(label))
         .child(
             div()
-                .h(px(30.))
-                .px(px(10.))
+                .h(px(32.))
+                .px(px(11.))
                 .flex()
                 .items_center()
-                .rounded(px(8.))
+                .rounded(px(crate::ds::RADIUS_FIELD))
                 .border_1()
-                .border_color(t.border)
-                .bg(t.row_hover)
+                .border_color(t.hairline)
+                .bg(t.chip())
                 .overflow_hidden()
                 .text_sm()
                 .child(input.clone()),

@@ -16,7 +16,7 @@ use gpui::{
 use crate::indicator::Dot;
 use crate::shell::Shell;
 use crate::text_input::TextInput;
-use crate::theme::{CONTROL_RADIUS, Theme};
+use crate::theme::Theme;
 
 actions!(tern, [CloseTab, NextTab, PrevTab]);
 
@@ -52,6 +52,7 @@ pub fn bindings() -> Vec<KeyBinding> {
 }
 
 /// What the strip needs to know about one tab.
+#[derive(Clone)]
 pub struct TabInfo {
     pub alias: String,
     /// The name the user gave the tab; it shows instead of the alias.
@@ -86,10 +87,10 @@ impl Render for DraggedTab {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .h(px(26.))
-            .px(px(10.))
+            .px(px(12.))
             .flex()
             .items_center()
-            .rounded(px(CONTROL_RADIUS))
+            .rounded_full()
             .bg(self.background)
             .text_color(self.color)
             .text_sm()
@@ -181,16 +182,23 @@ fn tab_pill(
     div()
         .id(("tab", ix))
         .group("tab")
-        .h(px(28.))
+        .relative()
+        .h(px(26.))
         .flex_none()
-        .px(px(4.))
+        .px(px(10.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(8.))
+        .rounded_full()
+        .border_1()
+        .border_color(if active {
+            t.glass_rim()
+        } else {
+            gpui::transparent_black()
+        })
         .cursor_pointer()
         .text_size(px(12.))
-        .when(active, |el| el.bg(t.row_active).text_color(t.text))
+        .when(active, |el| el.bg(t.popup).text_color(t.text))
         .when(!active, |el| {
             el.text_color(t.muted).hover_fade(
                 format!("tab-{ix}"),
@@ -220,7 +228,11 @@ fn tab_pill(
             MouseButton::Right,
             cx.listener(move |shell, e: &gpui::MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                shell.open_tab_menu(ix, e.position, cx);
+                let pos = gpui::point(
+                    e.position.x,
+                    e.position.y.max(px(crate::theme::TITLEBAR_HEIGHT)),
+                );
+                shell.open_tab_menu(ix, pos, cx);
             }),
         )
         .on_mouse_up(
@@ -250,8 +262,8 @@ fn tab_pill(
             el.child(
                 div()
                     .flex_none()
-                    .px(px(4.))
-                    .rounded(px(3.))
+                    .px(px(5.))
+                    .rounded_full()
                     .bg(t.accent.opacity(0.22))
                     .text_color(t.accent)
                     .text_size(px(9.))
@@ -262,8 +274,8 @@ fn tab_pill(
             el.child(
                 div()
                     .flex_none()
-                    .px(px(4.))
-                    .rounded(px(3.))
+                    .px(px(5.))
+                    .rounded_full()
                     .bg(t.danger.opacity(0.18))
                     .text_color(t.danger)
                     .text_size(px(9.))
@@ -274,12 +286,12 @@ fn tab_pill(
             div()
                 .id(("close", ix))
                 .icon_button("Close tab", t)
-                .size(px(20.))
+                .size(px(18.))
                 .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded_full()
                 .text_color(t.faint)
                 .invisible()
                 .group_hover("tab", |s| s.visible())

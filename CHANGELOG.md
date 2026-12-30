@@ -4,6 +4,35 @@ All notable changes to tern are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+### Security
+
+- Updated `curve25519-dalek` (5.0.0 → 5.1.0, RUSTSEC-2026-0620), `p521` (0.14.0 → 0.14.1, RUSTSEC-2026-0662), `serde_json` (1.0.152 → 1.0.157, RUSTSEC-2026-0649/0650/0659), and off yanked `ecdsa`, `pin-project-lite`, and `serde` releases.
+
+### Added
+
+- **Scalable Connections Directory & Host Inspector:** virtualized `gpui::uniform_list` directory built for 100–500+ hosts with faceted filtering (`All / Active / Recent`, group tabs with live filtered counts, `Group / Recent / Name` sorting, and `@active` / `#tag` / `g:group` search tokens) plus a docked right-side Host Inspector showing copyable `ssh` command, open sessions, properties, tags, ProxyJump routes, and port forwards.
+- **Keyboard-first directory & context menus:** navigate hosts with `↑`/`↓`/`j`/`k`, connect (`↵`), open in a new tab (`⌘↵`), focus filter (`/`), toggle Inspector (`i`), edit (`e`), copy SSH command (`c`), and clear/dismiss (`Esc`). Context menus capture keyboard focus (`↑`/`↓`/`↵`/`Esc`) and display right-aligned shortcut keycaps alongside shortcut tooltips on titlebar and sidebar controls.
+- **High Contrast mode:** `Settings → Appearance → Contrast` (`Standard | High`) adds solid legibility rims on glass capsules, stronger dividers, and higher muted-text contrast in both light and dark modes (preserved across wallpaper changes).
+- **Pinned Active dock & virtualized sidebar/SFTP/picker:** live sessions stay pinned at the top of the compact sidebar with a one-click `Collapse all` / `Expand all` toolbar, live dots on collapsed group headers, and `uniform_list` virtualization across the sidebar, `⌘K` host picker, and SFTP file browser.
+- **`sudo-rs` prompt support:** `⌘\` now recognizes `sudo-rs` authentication prompts in addition to standard `sudo`.
+
+### Changed
+
+- **Unified Linear × `sar` design system (`ds.rs`):** app-wide refresh to warm-neutral graphite dark (`#131314` / `#0E0E0F`) and alabaster light (`#F4F4F3` / `#FDFDFC`) palettes, frosted titlebar `GlassPill` clusters, capsule session tabs and floating capsule toasts, borderless minor chips/keycaps, unified pill font selectors, circular stepper buttons, recessed compact sidebar rows, and smooth `hover_fade` transitions across controls.
+- **Unified faceted search:** sidebar `Search hosts` (`⇧⌘F`), Connections Directory filter (`/`), and `⌘K` host picker all support `@active`, `#tag`, and `g:group` tokens.
+- **SFTP & Snippets polish:** long SFTP filenames middle-truncate so file extensions (`.tar.gz`, etc.) remain visible with full-name hover tooltips; Snippets picker highlights auto-run (`runs`) commands with an amber badge and hides the duplicate empty-state `New snippet` button.
+
+### Fixed
+
+- Context menus no longer leak keystrokes into the active SSH terminal while open, and tab menus anchor below the titlebar instead of covering the active tab pill.
+- `Escape` inside the Connections Directory filter returns focus to the directory immediately; the Host Inspector and `c`/`e`/`↵` always track visible filtered rows rather than stale filtered-out hosts.
+- `⌘K` refuses to dial raw unmatched filter tokens (`@active`, `#tag`, `g:group`) on `Enter`.
+- Pressing `Tab` into pre-filled Connection Form fields (`User`, `Port`, etc.) now selects existing text instead of appending; validation errors clear immediately on edit, and active group chips highlight and toggle cleanly.
+- Connected-state prompts (such as the vault password save offer) now show the amber `Waiting for your answer` dot instead of green `Connected`.
+- Switching Settings sections resets scroll position to the top; `Search settings` now indexes contrast, SSH/SFTP, terminal options, wallpaper effects, and logs; Light mode OFF toggle glyphs and Settings → About dividers render cleanly; unsaved quick-connect hosts no longer duplicate below the Active dock.
+
 ## [0.2.0] - 2026-11-22
 
 ### Added

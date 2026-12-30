@@ -1,6 +1,4 @@
-// Adapted from zeron crates/theme/src/builtins.rs `zeron_dark` / `zeron_light` and
-// crates/ui/src/theme.rs and apps/zgx/ui/ds/themes/zeron-{dark,light}.json (MIT).
-//! The Zeron Dark and Light palettes and layout tokens, values copied from zeron's source.
+//! Tern's Obsidian Dark and Paper Light palettes and concentric layout tokens.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,21 +11,25 @@ use themes::Scheme;
 /// compositors differ too much, so there the window is opaque.
 pub const BLURS_BEHIND: bool = cfg!(target_os = "macos");
 
-/// Window frost over the blurred desktop (zeron `Theme::GLASS_ALPHA`, macOS).
-pub const GLASS_ALPHA: f32 = 0.80;
-pub const TITLEBAR_HEIGHT: f32 = 42.0;
-pub const TITLEBAR_TOP_PAD: f32 = 4.0;
+/// Window frost over the blurred desktop (macOS).
+pub const GLASS_ALPHA: f32 = 0.82;
+pub const TITLEBAR_HEIGHT: f32 = 40.0;
+pub const TITLEBAR_TOP_PAD: f32 = 2.0;
 pub const SPACE_SM: f32 = 8.0;
-/// zeron `Theme::SPACE_LG` (crates/ui/src/theme.rs:842): the gap between nav groups.
 pub const SPACE_LG: f32 = 16.0;
 pub const UI_FONT: &str = "Geist";
 pub const MONO_FONT: &str = "Geist Mono";
+pub const PANEL_RADIUS: f32 = 10.0;
+pub const PANEL_INSET: f32 = 6.0;
 pub const CONTROL_RADIUS: f32 = 6.0;
 
 /// Whether the window is on a standard-density display (scale factor below 1.5) with sharper
 /// text on. Set once per frame by `Shell::render`, so moving the window to another monitor
 /// switches modes on the next frame; Retina never sees any of the helpers below change a value.
 static LOW_DPI: AtomicBool = AtomicBool::new(false);
+/// Whether the OS asks for reduced transparency (macOS System Settings → Accessibility →
+/// Display → Reduce transparency). When on, frosted blur yields to solid stepped surfaces.
+static REDUCE_TRANSPARENCY: AtomicBool = AtomicBool::new(false);
 
 /// The scale factor under which a display counts as standard density.
 pub const LOW_DPI_BELOW: f32 = 1.5;
@@ -38,6 +40,14 @@ pub fn set_low_dpi(on: bool) {
 
 pub fn low_dpi() -> bool {
     LOW_DPI.load(Ordering::Relaxed)
+}
+
+pub fn set_reduce_transparency(on: bool) {
+    REDUCE_TRANSPARENCY.store(on, Ordering::Relaxed);
+}
+
+pub fn reduce_transparency() -> bool {
+    REDUCE_TRANSPARENCY.load(Ordering::Relaxed)
 }
 
 /// `v` rounded to a whole pixel at 1x, where a fraction puts glyph and icon edges on half
@@ -120,6 +130,8 @@ pub fn titlebar_content_start(fullscreen: bool) -> f32 {
 pub struct Theme {
     /// Whether this is the light palette.
     pub light: bool,
+    /// Linear-style high-contrast mode: solid glass rims, stronger borders, higher muted-text contrast.
+    pub high_contrast: bool,
     pub shell: Hsla,
     pub text: Hsla,
     pub muted: Hsla,
@@ -148,56 +160,106 @@ pub struct Theme {
 }
 
 impl Theme {
+    #[cfg(test)]
     pub fn zeron(light: bool) -> Self {
-        if light {
+        Self::with_contrast(light, false)
+    }
+
+    /// Builds the Linear warm-neutral palette, optionally stepping up contrast and solidifying
+    /// glass rims (Linear LCH contrast knob + Liquid Glass Increase Contrast accessibility).
+    pub fn with_contrast(light: bool, high_contrast: bool) -> Self {
+        let mut t = if light {
             Self::zeron_light()
         } else {
             Self::zeron_dark()
+        };
+        if high_contrast {
+            t.high_contrast = true;
+            if light {
+                t.muted = hex(0x3a3a42);
+                t.faint = hex(0x52525b);
+                t.border = hairline_for(true, 0.30);
+                t.hairline = hairline_for(true, 0.20);
+                t.row_active = wash_for(true, 0.14);
+                t.row_hover = wash_for(true, 0.08);
+            } else {
+                t.muted = hex(0xc4c4cc);
+                t.faint = hex(0xa1a1aa);
+                t.border = hairline_for(false, 0.34);
+                t.hairline = hairline_for(false, 0.24);
+                t.row_active = wash_for(false, 0.16);
+                t.row_hover = wash_for(false, 0.09);
+            }
         }
+        t
     }
 
-    /// Desktop light palette with opaque ink for the terminal and solid popovers.
+    /// Linear March 2026 warm-neutral light palette: alabaster sidebar with crisp paper canvas.
     pub fn zeron_light() -> Self {
         Self {
             light: true,
-            shell: hex(0xf3f3f5),
-            text: hex(0x1b1b1d),
-            muted: hex(0x535355),
-            faint: hex(0x69696b),
-            accent: hex(0x7a55c4),
-            on_accent: on_accent_for(hex(0x7a55c4)),
-            success: hex(0x15803d),
-            danger: hex(0xdc2626),
-            warning: hex(0xb45309),
-            border: hairline_for(true, 0.08),
-            row_active: wash_for(true, 0.10),
-            row_hover: wash_for(true, 0.05),
-            hairline: hairline_for(true, 0.06),
-            popup: hex(0xfbfbfc),
-            terminal_background: hex(0xfafafa),
+            high_contrast: false,
+            shell: hex(0xf4f4f3),
+            text: hex(0x1a1a1c),
+            muted: hex(0x5b5b60),
+            faint: hex(0x76767c),
+            accent: hex(0x5e6ad2),
+            on_accent: on_accent_for(hex(0x5e6ad2)),
+            success: hex(0x2e9e5b),
+            danger: hex(0xd93c3c),
+            warning: hex(0xc78a00),
+            border: hairline_for(true, 0.065),
+            row_active: wash_for(true, 0.085),
+            row_hover: wash_for(true, 0.045),
+            hairline: hairline_for(true, 0.048),
+            popup: hex(0xffffff),
+            terminal_background: hex(0xfdfdfc),
             tint: None,
         }
     }
 
+    /// Linear March 2026 warm-neutral dark palette: neutral graphite sidebar (`#131314`) with
+    /// deep obsidian canvas (`#0E0E0F`) and softened structure.
     pub fn zeron_dark() -> Self {
         Self {
             light: false,
-            shell: hex(0x0d0d0d),
-            text: hex(0xededef),
-            muted: hex(0x939395),
-            faint: hex(0x777779),
-            accent: hex(0x9277b0),
-            on_accent: on_accent_for(hex(0x9277b0)),
-            success: hex(0x34d399),
-            danger: hex(0xf87171),
-            warning: hex(0xfacc15),
-            border: hairline_for(false, 0.08),
-            row_active: wash_for(false, 0.10),
-            row_hover: wash_for(false, 0.05),
-            hairline: hairline_for(false, 0.06),
-            popup: hex(0x1c1c1f),
-            terminal_background: hex(0x090909),
+            high_contrast: false,
+            shell: hex(0x131314),
+            text: hex(0xf1f1f2),
+            muted: hex(0x949498),
+            faint: hex(0x6e6e73),
+            accent: hex(0x7985ff),
+            on_accent: on_accent_for(hex(0x7985ff)),
+            success: hex(0x4cb782),
+            danger: hex(0xeb5757),
+            warning: hex(0xf2c94c),
+            border: hairline_for(false, 0.07),
+            row_active: wash_for(false, 0.095),
+            row_hover: wash_for(false, 0.045),
+            hairline: hairline_for(false, 0.048),
+            popup: hex(0x1c1c1e),
+            terminal_background: hex(0x0e0e0f),
             tint: None,
+        }
+    }
+
+    /// Linear iPad tactile capsule fill (`Theme.chip`).
+    pub fn chip(&self) -> Hsla {
+        if self.light {
+            hex(0xefefee)
+        } else {
+            hex(0x212123)
+        }
+    }
+
+    /// Subtle specular rim for Linear-style frosted capsules (`GlassRim`); steps up to a crisp
+    /// solid-legibility outline in High Contrast mode (Linear Liquid Glass accessibility).
+    pub fn glass_rim(&self) -> Hsla {
+        match (self.light, self.high_contrast) {
+            (true, true) => hsla(0.0, 0.0, 0.0, 0.42),
+            (false, true) => hsla(0.0, 0.0, 1.0, 0.44),
+            (true, false) => hsla(0.0, 0.0, 0.0, 0.11),
+            (false, false) => hsla(0.0, 0.0, 1.0, 0.08),
         }
     }
 
@@ -267,11 +329,10 @@ impl Theme {
         self.shell.opacity(GLASS_ALPHA)
     }
 
-    /// The window fill: frost, except on a standard-density display, where the translucent
-    /// fill lowers text contrast and the plain shell colour is used. Only macOS blurs what is
-    /// behind the window; elsewhere the window is opaque, so the shell colour it is.
+    /// The window fill: frost, except on a standard-density display or when OS Reduce
+    /// Transparency is on, where solid stepped surfaces preserve text contrast.
     pub fn surface(&self) -> Hsla {
-        if low_dpi() || !BLURS_BEHIND {
+        if low_dpi() || reduce_transparency() || !BLURS_BEHIND {
             self.shell
         } else {
             self.glass()
@@ -473,20 +534,31 @@ mod tests {
     }
 
     #[test]
-    fn light_palette_is_zerons() {
+    fn light_and_dark_palettes_use_linear_ipad_tokens() {
         let t = Theme::zeron_light();
-        assert!(t.light);
-        assert_eq!(rgb_of(t.shell), 0xf3f3f5);
-        assert_eq!(rgb_of(t.text), 0x1b1b1d);
-        assert_eq!(rgb_of(t.muted), 0x535355);
-        assert_eq!(rgb_of(t.faint), 0x69696b);
-        assert_eq!(rgb_of(t.accent), 0x7a55c4);
+        assert!(t.light && !t.high_contrast);
+        assert_eq!(rgb_of(t.shell), 0xf4f4f3);
+        assert_eq!(rgb_of(t.text), 0x1a1a1c);
+        assert_eq!(rgb_of(t.muted), 0x5b5b60);
+        assert_eq!(rgb_of(t.faint), 0x76767c);
+        assert_eq!(rgb_of(t.accent), 0x5e6ad2);
         assert_eq!(rgb_of(t.on_accent), 0xffffff);
-        assert_eq!(rgb_of(t.terminal_background), 0xfafafa);
-        assert_eq!(rgb_of(t.popup), 0xfbfbfc);
-        assert!(!Theme::zeron_dark().light);
-        assert_eq!(rgb_of(Theme::zeron_dark().on_accent), 0x0d0d0d);
+        assert_eq!(rgb_of(t.terminal_background), 0xfdfdfc);
+        assert_eq!(rgb_of(t.popup), 0xffffff);
+        let d = Theme::zeron_dark();
+        assert!(!d.light && !d.high_contrast);
+        assert_eq!(rgb_of(d.shell), 0x131314);
+        assert_eq!(rgb_of(d.terminal_background), 0x0e0e0f);
+        assert_eq!(rgb_of(d.popup), 0x1c1c1e);
+        assert_eq!(rgb_of(d.accent), 0x7985ff);
         assert!(Theme::zeron(true).light && !Theme::zeron(false).light);
+
+        let hc_dark = Theme::with_contrast(false, true);
+        let hc_light = Theme::with_contrast(true, true);
+        assert!(hc_dark.high_contrast && hc_light.high_contrast);
+        assert!(hc_dark.glass_rim().a > d.glass_rim().a * 2.5);
+        assert!(hc_light.glass_rim().a > t.glass_rim().a * 2.5);
+        assert!(hc_dark.border.a > d.border.a * 2.0);
     }
 
     #[test]
@@ -496,9 +568,9 @@ mod tests {
         assert!(dark.ink(0.1).l > 0.9 && light.ink(0.1).l < 0.2);
         assert!((light.ink(0.1).a - 0.1).abs() < 1e-6);
         // Light hairlines carry 1.35x the alpha; dark ones are unscaled.
-        assert!((light.hairline.a - 0.06 * 1.35).abs() < 1e-6 && light.hairline.l == 0.0);
-        assert!((dark.hairline.a - 0.06).abs() < 1e-6 && dark.hairline.l == 1.0);
-        assert!((light.border.a - 0.08 * 1.35).abs() < 1e-6);
+        assert!((light.hairline.a - 0.048 * 1.35).abs() < 1e-6 && light.hairline.l == 0.0);
+        assert!((dark.hairline.a - 0.048).abs() < 1e-6 && dark.hairline.l == 1.0);
+        assert!((light.border.a - 0.065 * 1.35).abs() < 1e-6);
         // The scaled alpha is capped at 0.5.
         assert_eq!(hairline_for(true, 0.9).a, 0.5);
     }
@@ -514,7 +586,12 @@ mod tests {
 
     #[test]
     fn text_is_readable_on_its_surfaces_in_both_appearances() {
-        for t in [Theme::zeron_dark(), Theme::zeron_light()] {
+        for t in [
+            Theme::zeron_dark(),
+            Theme::zeron_light(),
+            Theme::with_contrast(false, true),
+            Theme::with_contrast(true, true),
+        ] {
             let term = t.terminal(13.0, None);
             let shell = rgb_of(t.shell);
             assert!(contrast_ratio(rgb_of(t.text), shell) >= 7.0);
@@ -532,7 +609,7 @@ mod tests {
         assert_eq!(rgb_of(dark.ansi[1]), 0xf87171);
         assert_eq!(rgb_of(light.ansi[1]), 0xdc2626);
         assert_eq!(rgb_of(light.ansi[15]), 0x18181b);
-        assert_eq!(rgb_of(light.background), 0xfafafa);
+        assert_eq!(rgb_of(light.background), 0xfdfdfc);
     }
 
     #[test]

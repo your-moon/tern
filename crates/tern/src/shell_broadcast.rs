@@ -159,6 +159,86 @@ impl Shell {
         false
     }
 
+    /// Sticky banner shown at the top of the workspace whenever the active tab is part of an
+    /// active broadcast, with a one-click stop button. Elevates to danger tint if any target
+    /// is a Production connection.
+    pub(super) fn render_broadcast_ribbon(
+        &self,
+        tab_id: TabId,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let b = self.broadcast.as_ref()?;
+        if b.targets.is_empty() || !b.involves(tab_id) {
+            return None;
+        }
+        let t = self.theme;
+        let involved: Vec<&str> = self
+            .tabs
+            .iter()
+            .filter(|tab| b.involves(tab.id))
+            .map(|tab| tab.alias.as_str())
+            .collect();
+        let touches_prod = involved.iter().any(|alias| {
+            crate::connections::environment_for(&self.connections, alias)
+                == Some(crate::connections::Environment::Production)
+        });
+        let accent = if touches_prod { t.danger } else { t.accent };
+        let summary = if involved.len() <= 3 {
+            involved.join(", ")
+        } else {
+            format!("{}, +{} more", involved[..2].join(", "), involved.len() - 2)
+        };
+        let label = if touches_prod {
+            format!("Broadcasting to {} PROD tabs ({summary})", involved.len())
+        } else {
+            format!("Broadcasting input to {} tabs ({summary})", involved.len())
+        };
+        Some(
+            div()
+                .flex_none()
+                .h(px(28.))
+                .px(px(12.))
+                .bg(accent.opacity(0.14))
+                .border_b_1()
+                .border_color(accent.opacity(0.32))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .text_size(px(11.5))
+                .text_color(t.text)
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .child(div().size(px(6.)).rounded_full().bg(accent))
+                        .child(SharedString::from(label)),
+                )
+                .child(
+                    div()
+                        .id("broadcast-ribbon-stop")
+                        .flex_none()
+                        .px(px(9.))
+                        .py(px(2.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(accent.opacity(0.4))
+                        .bg(accent.opacity(0.16))
+                        .cursor_pointer()
+                        .font_family(crate::theme::MONO_FONT)
+                        .text_size(px(10.))
+                        .text_color(t.text)
+                        .hover(|s| s.bg(accent.opacity(0.28)))
+                        .on_click(cx.listener(|s, _, _, cx| s.stop_broadcast(cx)))
+                        .child("Esc · Stop"),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn render_broadcast_picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let picker = self.broadcast_picker.as_ref()?;
         let t = self.theme;
@@ -168,21 +248,9 @@ impl Shell {
             .find(|tab| tab.id == picker.source)
             .map(|tab| tab.title.clone().unwrap_or_else(|| tab.alias.clone()))
             .unwrap_or_default();
-        let mut card = div()
-            .id("broadcast-picker")
-            .occlude()
+        let mut card = crate::ds::menu_card(&t, "broadcast-picker")
             .w(px(264.))
-            .p(px(6.))
-            .flex()
-            .flex_col()
             .gap(px(2.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popup)
-            .shadow_lg()
-            .text_size(px(13.))
-            .text_color(t.text)
             .on_mouse_down_out(cx.listener(|s, _, _, cx| {
                 s.on_broadcast_escape(cx);
             }))

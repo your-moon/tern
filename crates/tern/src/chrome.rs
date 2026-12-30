@@ -15,6 +15,7 @@ use gpui::{
 #[cfg(target_os = "macos")]
 use gpui::{Menu, MenuItem};
 
+use crate::ds;
 use crate::hover::{Accessible as _, HoverFade as _};
 use crate::settings::{SIDEBAR_MAX, SIDEBAR_MIN};
 use crate::theme::{SPACE_SM, TITLEBAR_HEIGHT, TITLEBAR_TOP_PAD, Theme, titlebar_content_start};
@@ -98,6 +99,16 @@ pub fn render_titlebar(
 ) -> impl IntoElement {
     let fullscreen = window.is_fullscreen();
     let windows_caption = cfg!(windows) && !fullscreen;
+    let keymap = cx.global::<crate::keymap::Keymap>();
+    let k_sidebar = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::ToggleSidebar));
+    let k_picker = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::HostPicker));
+    let k_sftp = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::BrowseFiles));
+    let k_snippets = crate::keymap::badge(keymap.combo(crate::keymap::ShortcutId::Snippets));
+    let (k_back, k_fwd) = if cfg!(target_os = "macos") {
+        ("⌘[", "⌘]")
+    } else {
+        ("Alt+←", "Alt+→")
+    };
     div()
         .h(px(TITLEBAR_HEIGHT))
         .flex_none()
@@ -109,22 +120,20 @@ pub fn render_titlebar(
         .items_center()
         .gap(px(SPACE_SM))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(2.))
+            ds::glass_pill(t, 28.)
+                .gap(px(4.))
                 .child(
                     control("toggle-sidebar", t)
-                        .icon_button("Toggle sidebar", t)
+                        .icon_button_shortcut("Toggle sidebar", k_sidebar, t)
                         .on_click(cx.listener(|s, _, _, cx| s.toggle_sidebar(true, cx)))
-                        .child(crate::icons::sidebar_glyph(sidebar_open, 16., t.muted)),
+                        .child(crate::icons::sidebar_glyph(sidebar_open, 14.5, t.muted)),
                 )
-                .child(div().w(px(4.)))
                 .children(
                     [
                         (
                             "nav-previous",
                             "Back",
+                            k_back,
                             crate::icons::ARROW_LEFT,
                             false,
                             navigation.0,
@@ -132,33 +141,34 @@ pub fn render_titlebar(
                         (
                             "nav-next",
                             "Forward",
+                            k_fwd,
                             crate::icons::ARROW_RIGHT,
                             true,
                             navigation.1,
                         ),
                     ]
                     .into_iter()
-                    .map(|(id, label, glyph, forward, enabled)| {
+                    .map(|(id, label, shortcut, glyph, forward, enabled)| {
                         control(id, t)
-                            .icon_button(label, t)
-                            .when(!enabled, |el| el.opacity(0.35).cursor_default())
+                            .icon_button_shortcut(label, shortcut, t)
+                            .when(!enabled, |el| el.opacity(0.32).cursor_default())
                             .when(enabled, |el| {
                                 el.on_click(
                                     cx.listener(move |s, _, w, cx| s.navigate(forward, w, cx)),
                                 )
                             })
-                            .child(crate::icons::icon(glyph).size(px(21.)).text_color(t.muted))
+                            .child(crate::icons::icon(glyph).size(px(15.)).text_color(t.muted))
                     }),
                 ),
         )
         .child(tabs)
         .child(
-            control("new-workspace-session", t)
+            ds::circle_button(t, "new-workspace-session", 26.)
                 .icon_button("New terminal", t)
                 .on_click(cx.listener(|s, _, w, cx| s.new_workspace_session(w, cx)))
                 .child(
                     crate::icons::icon(crate::icons::PLUS)
-                        .size(px(16.))
+                        .size(px(13.5))
                         .text_color(t.muted),
                 ),
         )
@@ -170,6 +180,39 @@ pub fn render_titlebar(
                 .h_full()
                 .window_control_area(WindowControlArea::Drag)
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()),
+        )
+        .child(
+            ds::glass_pill(t, 28.)
+                .child(
+                    control("titlebar-picker", t)
+                        .icon_button_shortcut("Quick switch", k_picker, t)
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_picker(w, cx)))
+                        .child(
+                            crate::icons::icon(crate::icons::SEARCH)
+                                .size(px(13.5))
+                                .text_color(t.muted),
+                        ),
+                )
+                .child(
+                    control("titlebar-sftp", t)
+                        .icon_button_shortcut("Browse remote files", k_sftp, t)
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_sftp(w, cx)))
+                        .child(
+                            crate::icons::icon(crate::icons::FOLDER)
+                                .size(px(13.5))
+                                .text_color(t.muted),
+                        ),
+                )
+                .child(
+                    control("titlebar-snippets", t)
+                        .icon_button_shortcut("Snippets", k_snippets, t)
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_snippet_picker(w, cx)))
+                        .child(
+                            crate::icons::icon(crate::icons::FILE_CODE)
+                                .size(px(13.5))
+                                .text_color(t.muted),
+                        ),
+                ),
         )
         .when(windows_caption, |bar| {
             let (zoom, glyph) = if window.is_maximized() {
@@ -213,12 +256,12 @@ fn control(id: &'static str, t: &Theme) -> gpui::Stateful<gpui::Div> {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(8.))
+        .rounded_full()
         .cursor_pointer()
         .hover_fade(
             format!("titlebar-{id}"),
             gpui::transparent_black(),
-            t.ink(0.11),
+            t.row_hover,
         )
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

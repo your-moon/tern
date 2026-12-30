@@ -8,12 +8,12 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Stateful, Styled, Window, div, px,
+    App, Div, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Stateful,
+    Styled, Window, div, px,
 };
 
+use crate::ds;
 use crate::theme::Theme;
-use gpui::StatefulInteractiveElement as _;
 
 const PAGE_MAX_WIDTH: f32 = 640.0;
 const PAGE_PAD_X: f32 = 32.0;
@@ -36,8 +36,8 @@ pub fn page_column() -> Div {
 pub fn page_header(t: &Theme, title: &'static str) -> Div {
     div()
         .px(px(SECTION_LABEL_INSET))
-        .text_size(px(20.))
-        .line_height(px(26.))
+        .text_size(px(23.))
+        .line_height(px(28.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(t.text)
         .child(title)
@@ -71,17 +71,13 @@ pub fn section(t: &Theme, label: &'static str, block: impl IntoElement) -> Div {
         .child(block)
 }
 
-/// zeron `section_card`: radius 12, a tinted fill and a subtle edge.
+/// Linear iPad grouped settings surface (`RADIUS_CARD`, subtle specular border).
 pub fn card(t: &Theme) -> Div {
     div()
-        .rounded(px(12.))
+        .rounded(px(ds::RADIUS_CARD))
         .border_1()
         .border_color(t.hairline)
-        .bg(if t.light {
-            gpui::rgba(0xffffff66).into()
-        } else {
-            t.ink(0.045)
-        })
+        .bg(if t.light { t.popup } else { t.shell })
         .overflow_hidden()
         .flex()
         .flex_col()
@@ -139,50 +135,28 @@ pub fn button(
     action_button(t, id, label, false)
 }
 
-/// Port of apps/zgx/ui/ds/button.luau, medium size, with each theme's button tones.
+/// Linear iPad tactile capsule button: high-contrast primary or frosted glass secondary.
 pub fn action_button(
     t: &Theme,
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     primary: bool,
 ) -> Stateful<Div> {
-    let (base, hover, down, ink) = match (t.light, primary) {
-        (false, true) => (
-            0xececeeff,
-            0xffffffff,
-            0xd2d2d7ff,
-            gpui::rgb(0x0b0b0c).into(),
-        ),
-        (true, true) => (0x1b1b1dff, 0x2d2d31ff, 0x000000ff, gpui::white()),
-        (false, false) => (0xffffff14, 0xffffff1f, 0xffffff29, t.text),
-        (true, false) => (0x0000000d, 0x00000014, 0x0000001c, t.text),
-    };
-    div()
-        .id(id)
-        .min_h(px(32.))
-        .px(px(12.))
-        .rounded(px(8.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(13.))
-        .bg(gpui::rgba(base))
-        .text_color(ink)
-        .cursor_pointer()
-        .hover(move |s| s.bg(gpui::rgba(hover)))
-        .active(move |s| s.bg(gpui::rgba(down)))
-        .child(label.into())
+    ds::pill_button(t, id, label, primary)
 }
 
-/// A − value + stepper built from two buttons, for numbers with small ranges.
+/// A − value + stepper built from two crisp circular buttons, for numbers with small ranges.
 pub fn stepper(
     t: &Theme,
     id: &'static str,
     value: impl Into<SharedString>,
 ) -> (Stateful<Div>, Div, Stateful<Div>) {
     (
-        button(t, (id, 0usize), "−").icon_button("Decrease", t),
+        ds::circle_button(t, (id, 0usize), 28.)
+            .icon_button("Decrease", t)
+            .text_size(px(14.))
+            .text_color(t.text)
+            .child("−"),
         div()
             .min_w(px(44.))
             .flex()
@@ -190,7 +164,11 @@ pub fn stepper(
             .text_size(px(13.))
             .text_color(t.text)
             .child(value.into()),
-        button(t, (id, 1usize), "+").icon_button("Increase", t),
+        ds::circle_button(t, (id, 1usize), 28.)
+            .icon_button("Increase", t)
+            .text_size(px(14.))
+            .text_color(t.text)
+            .child("+"),
     )
 }
 
@@ -333,7 +311,11 @@ impl RenderOnce for Switch {
                                             .size(px(6.4))
                                             .rounded_full()
                                             .border(px(1.0))
-                                            .border_color(gpui::white().opacity(0.92)),
+                                            .border_color(if t.light {
+                                                t.muted.opacity(0.75)
+                                            } else {
+                                                gpui::white().opacity(0.92)
+                                            }),
                                     ),
                             ),
                     ),

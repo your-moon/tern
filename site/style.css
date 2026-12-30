@@ -3,13 +3,13 @@
 /* ---------- Tokens ---------- */
 
 :root {
-  --page: #fff;
-  --text: #1d1b22;
-  --text-muted: #55525e;
-  --text-faint: #77737f;
-  --line: rgba(29, 27, 34, 0.1);
-  --surface: #f6f5f8;
-  --accent: #6d4fe0;
+  --page: #fdfdfc;
+  --text: #1a1a1c;
+  --text-muted: #5b5b60;
+  --text-faint: #76767c;
+  --line: rgba(26, 26, 28, 0.09);
+  --surface: #f4f4f3;
+  --accent: #5e6ad2;
   --radius: 14px;
   --content-width: 1080px;
   color-scheme: light;
@@ -100,13 +100,14 @@ kbd {
   align-items: center;
   gap: 8px;
   height: 36px;
-  padding: 0 15px;
+  padding: 0 16px;
   border: 1px solid var(--text);
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--text);
   color: #fff;
   font-size: 14px;
   font-weight: 500;
+  transition: background 150ms ease, border-color 150ms ease;
 }
 
 .button:hover {
@@ -116,7 +117,7 @@ kbd {
 .button-outline {
   background: #fff;
   color: var(--text);
-  border-color: rgba(29, 27, 34, 0.18);
+  border-color: rgba(26, 26, 28, 0.14);
 }
 
 .button-outline:hover {
@@ -132,9 +133,11 @@ kbd {
 
 .button-small {
   font-size: 12px;
+  font-weight: 500;
   padding: 5px 14px;
-  border: 1px solid rgba(29, 27, 34, 0.18);
-  border-radius: 7px;
+  border: 1px solid rgba(26, 26, 28, 0.14);
+  border-radius: 999px;
+  transition: background 150ms ease;
 }
 
 .button-small:hover {
@@ -290,19 +293,11 @@ kbd {
 }
 
 .feature-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-  font: 12.5px "Geist Mono", ui-monospace, monospace;
+  margin-bottom: 12px;
+  font: 500 13px Geist, system-ui, sans-serif;
   color: var(--text-faint);
-}
-
-.feature-label::before {
-  content: "";
-  width: 22px;
-  height: 1px;
-  background: currentColor;
 }
 
 /* The large framed view under each feature. */
@@ -310,8 +305,8 @@ kbd {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #141218;
-  box-shadow: 0 1px 2px rgba(29, 27, 34, 0.05), 0 30px 70px -30px rgba(29, 27, 34, 0.35);
+  background: #0e0e0f;
+  box-shadow: 0 1px 2px rgba(26, 26, 28, 0.05), 0 30px 70px -30px rgba(26, 26, 28, 0.32);
 }
 
 .feature-frame img {
@@ -329,17 +324,18 @@ kbd {
   padding: 3px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 999px;
 }
 
 .tabs button {
-  padding: 6px 13px;
+  padding: 6px 14px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 999px;
   background: none;
   color: var(--text-muted);
   font: 500 13px Geist, system-ui, sans-serif;
   cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
 }
 
 .tabs button:hover {
@@ -349,7 +345,7 @@ kbd {
 .tabs button[aria-selected="true"] {
   background: #fff;
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(29, 27, 34, 0.12), 0 0 0 1px rgba(29, 27, 34, 0.06);
+  box-shadow: 0 1px 2px rgba(26, 26, 28, 0.1), 0 0 0 1px rgba(26, 26, 28, 0.06);
 }
 
 /* ---------- Memory chart ---------- */

@@ -69,6 +69,12 @@ pub fn system_reduce_motion() -> bool {
     objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
+/// macOS's Reduce transparency preference: when on, frosted glass yields to solid surfaces.
+#[cfg(target_os = "macos")]
+pub fn system_reduce_transparency() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
 #[cfg(windows)]
 pub fn system_reduce_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new()
@@ -81,8 +87,14 @@ pub fn system_reduce_motion() -> bool {
     false
 }
 
-/// Applies the effective value: either switch on holds motion still.
+#[cfg(not(target_os = "macos"))]
+pub fn system_reduce_transparency() -> bool {
+    false
+}
+
+/// Applies system accessibility preferences: Reduce motion and Reduce transparency.
 pub fn apply_reduce_motion(setting: bool, cx: &mut App) {
+    crate::theme::set_reduce_transparency(system_reduce_transparency());
     let reduce = setting || system_reduce_motion();
     if cx.reduce_motion() != reduce {
         cx.set_reduce_motion(reduce);

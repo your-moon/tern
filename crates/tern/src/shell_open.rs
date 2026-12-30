@@ -8,7 +8,7 @@ use crate::split::{Axis, Direction, Node, PaneId};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    div, px, transparent_black,
+    div, px,
 };
 use tern_ssh::{ConnectSpec, HostEntry};
 
@@ -349,9 +349,34 @@ impl Shell {
         cx.notify();
     }
 
-    /// The tab's terminals, in their split layout.
-    pub(super) fn render_panes(&self, tab: &Tab, cx: &mut Context<Self>) -> AnyElement {
-        self.render_node(tab, &tab.tree, tab.panes.len() > 1, cx)
+    /// The tab's terminals, in their split layout, with the sticky broadcast ribbon above and
+    /// the docked SFTP file browser on the right when open.
+    pub(super) fn render_panes(
+        &self,
+        tab: &Tab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tree = self.render_node(tab, &tab.tree, tab.panes.len() > 1, cx);
+        let main = match self.render_broadcast_ribbon(tab.id, cx) {
+            Some(ribbon) => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(ribbon)
+                .child(div().flex_1().min_h_0().child(tree))
+                .into_any_element(),
+            None => tree,
+        };
+        let Some(sftp) = self.render_sftp_panel(window, cx) else {
+            return main;
+        };
+        div()
+            .size_full()
+            .flex()
+            .child(div().flex_1().min_w_0().child(main))
+            .child(sftp)
+            .into_any_element()
     }
 
     fn render_node(
@@ -371,15 +396,10 @@ impl Shell {
                 let focused = tab.focused == id;
                 div()
                     .id(("pane", id))
+                    .relative()
                     .size_full()
-                    // Only a split tab marks its focus; a lone pane would just wear a frame.
-                    .when(split, |el| {
-                        el.border_1().border_color(if focused {
-                            t.accent.opacity(0.55)
-                        } else {
-                            transparent_black()
-                        })
-                    })
+                    // Quiet Ghostty/Zed focus cue: dim unfocused panes gently, no colored borders.
+                    .when(split && !focused, |el| el.opacity(0.74))
                     // Before the terminal sees the click, so selecting text in a pane also
                     // gives it the keyboard.
                     .capture_any_mouse_down(cx.listener(move |s, _, w, cx| s.focus_pane(id, w, cx)))

@@ -10,7 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Focusable, Window, actions};
+use gpui::{
+    AppContext, Context, Entity, FocusHandle, Focusable, ScrollStrategy, UniformListScrollHandle,
+    Window, actions,
+};
 use tern_ssh::{Progress, Sftp, SftpEntry, SftpError};
 
 use super::broadcast_ui::TabId;
@@ -36,6 +39,7 @@ pub(super) struct SftpPanel {
     pub(super) entries: Vec<SftpEntry>,
     pub(super) state: State,
     pub(super) selected: Option<usize>,
+    pub(super) scroll: UniformListScrollHandle,
     pub(super) path: Entity<TextInput>,
     /// The list has the keyboard when this does: arrows pick, Enter opens, Backspace goes up.
     pub(super) focus: FocusHandle,
@@ -102,6 +106,7 @@ impl Shell {
             entries: Vec::new(),
             state: State::Opening,
             selected: None,
+            scroll: UniformListScrollHandle::new(),
             path,
             focus: cx.focus_handle(),
             notice: None,
@@ -174,6 +179,7 @@ impl Shell {
                         panel.cwd = path.clone();
                         panel.entries = entries;
                         panel.selected = None;
+                        panel.scroll.scroll_to_item(0, ScrollStrategy::Top);
                         panel.state = State::Ready;
                         panel.path.update(cx, |i, cx| i.set_text(path, cx));
                     }
@@ -221,6 +227,7 @@ impl Shell {
             && let Some(next) = sftp_paths::step(panel.selected, delta, panel.entries.len())
         {
             panel.selected = Some(next);
+            panel.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
             cx.notify();
         }
     }

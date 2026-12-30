@@ -55,6 +55,27 @@ pub fn modified(time: SystemTime, now: SystemTime) -> String {
     }
 }
 
+/// Splits a remote path into `(label, full_path)` breadcrumb segments, starting with `/`.
+pub fn breadcrumbs(path: &str) -> Vec<(String, String)> {
+    let mut out = vec![("/".to_owned(), "/".to_owned())];
+    let mut acc = String::new();
+    for seg in path.split('/').filter(|s| !s.is_empty()) {
+        acc.push('/');
+        acc.push_str(seg);
+        out.push((seg.to_owned(), acc.clone()));
+    }
+    out
+}
+
+/// The last path segment for display, or `/` at root.
+pub fn leaf_name(path: &str) -> &str {
+    path.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("/")
+}
+
 /// The remote path for a file uploaded into `dir`.
 pub fn remote_join(dir: &str, name: &str) -> String {
     format!("{}/{name}", dir.trim_end_matches('/'))
@@ -100,6 +121,22 @@ pub fn free_name(dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> Path
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn breadcrumbs_break_a_remote_path_into_clickable_ancestors() {
+        assert_eq!(breadcrumbs("/"), vec![("/".into(), "/".into())]);
+        assert_eq!(
+            breadcrumbs("/etc/nginx/sites-enabled/"),
+            vec![
+                ("/".into(), "/".into()),
+                ("etc".into(), "/etc".into()),
+                ("nginx".into(), "/etc/nginx".into()),
+                ("sites-enabled".into(), "/etc/nginx/sites-enabled".into()),
+            ]
+        );
+        assert_eq!(leaf_name("/etc/nginx/sites-enabled/"), "sites-enabled");
+        assert_eq!(leaf_name("/"), "/");
+    }
 
     #[test]
     fn up_goes_to_the_parent_and_stops_at_the_root() {
