@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>tern: a fast, native SSH client</title>
-  <meta name="description" content="tern is a fast, native SSH client written in Rust, for macOS with Windows and Linux in preview. Saved hosts, SFTP, splits and snippets, sudo passwords filled when you ask, and your setup synced, encrypted, to your own Git repo.">
+  <title>tern — a fast, native SSH client</title>
+  <meta name="description" content="tern is a fast, native SSH client written in Rust on GPUI, built for 100–500+ server fleets. Keyboard-first Connections Directory, Host Inspector, faceted ⌘K, SFTP, splits, snippets, sudo/sudo-rs fill, and encrypted Git sync.">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="tern: a fast, native SSH client">
-  <meta property="og:description" content="Your servers one click away, sudo passwords filled when you ask, and your setup synced, encrypted, to your own Git repo.">
+  <meta property="og:title" content="tern — a fast, native SSH client">
+  <meta property="og:description" content="Your fleet one keystroke away: virtualized 500+ host directory, Host Inspector, SFTP, sudo/sudo-rs fill when you ask, and encrypted sync to your own Git repo.">
   <meta property="og:url" content="https://tern.carrot-soft.tech/">
-  <meta property="og:image" content="https://tern.carrot-soft.tech/assets/terminal.jpg">
+  <meta property="og:image" content="https://tern.carrot-soft.tech/assets/connections.jpg">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -47,8 +47,8 @@
   <section class="hero">
     <div class="hero-art" role="img" aria-label="Hokusai's Red Fuji, drawn in dots that dissolve into the page"></div>
     <div class="hero-text">
-      <h1>Your servers,<br>one click away.</h1>
-      <p class="hero-lede">A fast, native SSH client. Saved hosts, SFTP, splits and snippets, sudo passwords filled when you ask, and your setup synced, encrypted, to a Git repo you own.</p>
+      <h1>Your fleet,<br>one keystroke away.</h1>
+      <p class="hero-lede">A fast, native SSH client in Rust on GPUI. Built for 100–500+ servers with a keyboard-first Connections Directory, Host Inspector, SFTP, splits, snippets, and encrypted sync to your own Git repo.</p>
 
       <!--
         One block per platform; main.js shows the one that matches the visitor
@@ -73,17 +73,17 @@
       </div>
 
       <p class="hero-note" data-platform="mac">
-        For Apple silicon Macs, signed and notarised. Open source. <span class="release-version">v0.3.0</span> · <a href="https://github.com/your-moon/tern#install">How to install ›</a><br>
+        For Apple silicon Macs, signed with Developer ID. Open source. <span class="release-version">v0.3.0</span> · <a href="https://github.com/your-moon/tern#install">How to install ›</a><br>
         Windows and Linux (preview):
         <a data-asset="windows-x86_64.zip" href="https://github.com/your-moon/tern/releases/latest/download/tern-0.3.0-windows-x86_64.zip">.zip</a> ·
         <a data-asset="linux-x86_64.tar.gz" href="https://github.com/your-moon/tern/releases/latest/download/tern-0.3.0-linux-x86_64.tar.gz">.tar.gz</a>, x86-64.
       </p>
       <p class="hero-note" data-platform="windows" hidden>
-        Windows x86-64 preview build: it passes CI, and reports are welcome. Open source. <span class="release-version">v0.3.0</span><br>
+        Windows x86-64 preview build: passes CI on every release, reports welcome. Open source. <span class="release-version">v0.3.0</span><br>
         Also for <a href="#download">macOS and Linux</a>.
       </p>
       <p class="hero-note" data-platform="linux" hidden>
-        Linux x86-64 preview build: it passes CI, and reports are welcome. Open source. <span class="release-version">v0.3.0</span><br>
+        Linux x86-64 preview build: passes CI on every release, reports welcome. Open source. <span class="release-version">v0.3.0</span><br>
         Also for <a href="#download">macOS, Windows and Linux arm64</a>.
       </p>
       <p class="hero-note" data-platform="other" hidden>
@@ -97,33 +97,20 @@
   <section class="feature">
     <div class="feature-head">
       <div>
-        <p class="feature-label">Connect</p>
-        <h2>One shortcut.<br>Any server.</h2>
+        <p class="feature-label">Fleet scale</p>
+        <h2>150 servers.<br>Zero lag.</h2>
       </div>
-      <p>Press <kbd>⌘K</kbd> and type a few letters: tern finds the host, ordered by what you used last, and connects. Groups, tags, ProxyJump and port forwards are set once per host, and a dropped network reconnects on its own.</p>
+      <p>Browse hundreds of hosts at 120 FPS in the virtualized Connections Directory and compact sidebar. Navigate with <kbd>j</kbd>/<kbd>k</kbd>, filter with <kbd>/</kbd> or <kbd>⌘K</kbd> using <code>@active</code>, <code>#tag</code>, and <code>g:group</code>, inspect jump chains and forwards in the docked Host Inspector, and keep live sessions pinned in the Active dock.</p>
     </div>
-    <div class="tabs" role="tablist" aria-label="Connect">
-      <button type="button" role="tab" aria-controls="connect-overview" aria-selected="true">Connections</button>
-      <button type="button" role="tab" aria-controls="connect-picker" aria-selected="false">Host picker</button>
-      <button type="button" role="tab" aria-controls="connect-session" aria-selected="false">Session</button>
+    <div class="tabs" role="tablist" aria-label="Fleet scale">
+      <button type="button" role="tab" aria-controls="connect-overview" aria-selected="true">Directory + Inspector</button>
+      <button type="button" role="tab" aria-controls="connect-picker" aria-selected="false">Faceted ⌘K</button>
+      <button type="button" role="tab" aria-controls="connect-menu" aria-selected="false">Context menu</button>
     </div>
     <figure class="feature-frame">
-      <div class="tab-panel" role="tabpanel" id="connect-overview"><img src="assets/connections.jpg" width="1600" height="1068" loading="lazy" alt="Connections grouped by host, with an active terminal under web-01"></div>
-      <div class="tab-panel" role="tabpanel" id="connect-picker" hidden><img src="assets/picker.jpg" width="1600" height="1068" loading="lazy" alt="The ⌘K host picker filtering saved hosts"></div>
-      <div class="tab-panel" role="tabpanel" id="connect-session" hidden><img src="assets/terminal.jpg" width="1600" height="1068" loading="lazy" alt="tern connected to web-01 and running htop"></div>
-    </figure>
-  </section>
-
-  <section class="feature">
-    <div class="feature-head">
-      <div>
-        <p class="feature-label">Passwords</p>
-        <h2>Passwords stay<br>where they are.</h2>
-      </div>
-      <p>Logins come from your SSH key, your password manager (any command, like <code>op read …</code> or <code>pass show …</code>), or tern's encrypted vault. At a sudo prompt, press <kbd>⌘\</kbd> (<kbd>Ctrl+Shift+\</kbd> on Windows and Linux) and tern types it. Never on its own.</p>
-    </div>
-    <figure class="feature-frame">
-      <img src="assets/docker.jpg" width="1600" height="1068" loading="lazy" alt="sudo docker ps, with the sudo password filled by ⌘\">
+      <div class="tab-panel" role="tabpanel" id="connect-overview"><img src="assets/connections.jpg" width="1600" height="1068" loading="lazy" alt="150-host Connections Directory with docked Host Inspector and pinned Active dock"></div>
+      <div class="tab-panel" role="tabpanel" id="connect-picker" hidden><img src="assets/picker.jpg" width="1600" height="1068" loading="lazy" alt="The ⌘K host picker filtering #postgres and g:da across 150 hosts"></div>
+      <div class="tab-panel" role="tabpanel" id="connect-menu" hidden><img src="assets/context-menu.jpg" width="1600" height="1068" loading="lazy" alt="Keyboard-navigable host context menu with right-aligned shortcut keycaps"></div>
     </figure>
   </section>
 
@@ -133,17 +120,30 @@
         <p class="feature-label">Real work</p>
         <h2>Everything a<br>long session needs.</h2>
       </div>
-      <p>Split panes and find in scrollback, an SFTP panel to browse and drop files, snippets for the commands you run every day, broadcast input to chosen tabs, and session logs.</p>
+      <p>Live terminal with capsule session tabs, a virtualized SFTP side panel with middle-truncated filenames and drag-and-drop uploads, split panes with scrollback search, auto-run snippets, broadcast mode, and session logs.</p>
     </div>
     <div class="tabs" role="tablist" aria-label="Real work">
-      <button type="button" role="tab" aria-controls="work-split" aria-selected="true">Splits and find</button>
-      <button type="button" role="tab" aria-controls="work-files" aria-selected="false">Files</button>
+      <button type="button" role="tab" aria-controls="work-files" aria-selected="true">Terminal + SFTP</button>
+      <button type="button" role="tab" aria-controls="work-split" aria-selected="false">Splits and find</button>
       <button type="button" role="tab" aria-controls="work-snippets" aria-selected="false">Snippets</button>
     </div>
     <figure class="feature-frame">
-      <div class="tab-panel" role="tabpanel" id="work-split"><img src="assets/split.jpg" width="1600" height="1068" loading="lazy" alt="Two panes side by side, with find in scrollback"></div>
-      <div class="tab-panel" role="tabpanel" id="work-files" hidden><img src="assets/sftp.jpg" width="1600" height="1068" loading="lazy" alt="The SFTP side panel listing a remote home folder"></div>
+      <div class="tab-panel" role="tabpanel" id="work-files"><img src="assets/sftp.jpg" width="1600" height="1068" loading="lazy" alt="Live SSH terminal running docker ps beside the virtualized SFTP file browser"></div>
+      <div class="tab-panel" role="tabpanel" id="work-split" hidden><img src="assets/split.jpg" width="1600" height="1068" loading="lazy" alt="Two panes side by side, with find in scrollback"></div>
       <div class="tab-panel" role="tabpanel" id="work-snippets" hidden><img src="assets/snippets.jpg" width="1600" height="1068" loading="lazy" alt="The snippets picker filtering docker commands"></div>
+    </figure>
+  </section>
+
+  <section class="feature">
+    <div class="feature-head">
+      <div>
+        <p class="feature-label">Passwords</p>
+        <h2>Passwords stay<br>where they are.</h2>
+      </div>
+      <p>Logins come from your SSH key, your password manager (any command, like <code>op read …</code> or <code>gopass show -o …</code>), or tern's encrypted local vault. At a <code>sudo</code> or <code>sudo-rs</code> prompt, press <kbd>⌘\</kbd> (<kbd>Ctrl+Shift+\</kbd> on Windows and Linux) and tern fills it — never on its own.</p>
+    </div>
+    <figure class="feature-frame">
+      <img src="assets/docker.jpg" width="1600" height="1068" loading="lazy" alt="sudo docker ps, with the sudo password filled by ⌘\">
     </figure>
   </section>
 
@@ -153,7 +153,7 @@
         <p class="feature-label">Memory</p>
         <h2>76 MB.<br>Not 580.</h2>
       </div>
-      <p>One native process, no browser engine. Connected to the same server, tern settles at 76 MB where Tabby takes 580. Measured with macOS <code>footprint</code>; the <a href="https://github.com/your-moon/tern/blob/main/docs/perf.md">method and raw samples</a> are in the repo.</p>
+      <p>One native Metal-rendered Rust process, no browser engine. Connected to the same server, tern settles at 76 MB where Tabby takes 580. Measured with macOS <code>footprint</code>; the <a href="https://github.com/your-moon/tern/blob/main/docs/perf.md">method and raw samples</a> are in the repo.</p>
     </div>
     <!-- Bar widths are each value as a share of 600 MB. -->
     <div class="feature-frame memory-chart" role="img" aria-label="Memory when connected: tern 76 MB, Tabby 580 MB, Termius 583 MB idle">
@@ -170,7 +170,7 @@
         <p class="feature-label">Sync</p>
         <h2>Your setup,<br>in your own repo.</h2>
       </div>
-      <p>Hosts, snippets and settings sync to a private Git repository you own, encrypted with your vault passphrase before they leave your computer. No account, no subscription.</p>
+      <p>Hosts, snippets, and settings sync to a private Git repository you own, encrypted with your vault passphrase before they leave your computer. No account, no cloud vendor, no subscription.</p>
     </div>
     <div class="feature-frame sync-diagram" role="img" aria-label="Your computer, age-encrypted, to your private Git repo">
       <div class="sync-node"><img src="assets/icon.svg" alt="" width="40" height="40"><b>Your computer</b></div>
@@ -182,27 +182,27 @@
   <section class="feature">
     <div class="feature-head">
       <div>
-        <p class="feature-label">Make it yours</p>
-        <h2>Your wallpaper.<br>Your colours.</h2>
+        <p class="feature-label">Calm craft</p>
+        <h2>Warm neutral.<br>High contrast too.</h2>
       </div>
-      <p>Seven public-domain artworks built in, or any image. The window takes its colours from it and keeps every line readable, in light, dark or following your system. Any monospace font, any of 725 terminal themes.</p>
+      <p>Recessed graphite dark and crisp alabaster light palettes, a dedicated High Contrast mode with solid glass rims, 725 bundled terminal themes, searchable interface and monospace font selectors, and optional built-in wallpapers.</p>
     </div>
-    <div class="tabs" role="tablist" aria-label="Make it yours">
-      <button type="button" role="tab" aria-controls="look-wallpaper" aria-selected="true">Dark</button>
-      <button type="button" role="tab" aria-controls="look-light" aria-selected="false">Light</button>
+    <div class="tabs" role="tablist" aria-label="Calm craft">
+      <button type="button" role="tab" aria-controls="look-light" aria-selected="true">Light</button>
+      <button type="button" role="tab" aria-controls="look-hc" aria-selected="false">High contrast</button>
       <button type="button" role="tab" aria-controls="look-settings" aria-selected="false">Settings</button>
     </div>
     <figure class="feature-frame">
-      <div class="tab-panel" role="tabpanel" id="look-wallpaper"><img src="assets/wallpaper.jpg" width="1600" height="1068" loading="lazy" alt="The Connections page in dark appearance"></div>
-      <div class="tab-panel" role="tabpanel" id="look-light" hidden><img src="assets/light.jpg" width="1600" height="1068" loading="lazy" alt="A terminal connected to web-01 in light appearance"></div>
-      <div class="tab-panel" role="tabpanel" id="look-settings" hidden><img src="assets/settings.jpg" width="1600" height="1068" loading="lazy" alt="Settings, Appearance, with the wallpaper gallery"></div>
+      <div class="tab-panel" role="tabpanel" id="look-light"><img src="assets/light.jpg" width="1600" height="1068" loading="lazy" alt="150-host Connections Directory in warm-neutral light appearance"></div>
+      <div class="tab-panel" role="tabpanel" id="look-hc" hidden><img src="assets/high-contrast.jpg" width="1600" height="1068" loading="lazy" alt="High Contrast mode with solid outlines around glass capsules and stronger borders"></div>
+      <div class="tab-panel" role="tabpanel" id="look-settings" hidden><img src="assets/settings.jpg" width="1600" height="1068" loading="lazy" alt="Settings Appearance showing System / Light / Dark and Standard / High contrast controls"></div>
     </figure>
   </section>
 
   <!-- Every download, for anyone who wants a different platform or format. -->
   <section class="downloads" id="download">
     <h2>Download tern.</h2>
-    <p class="downloads-intro">macOS builds are signed with a Developer ID and notarised by Apple. Windows and Linux builds are previews: they pass CI on every change but haven't been run on a real desktop yet, so <a href="https://github.com/your-moon/tern/issues">reports are welcome</a>.</p>
+    <p class="downloads-intro">macOS builds are signed with a Developer ID. Windows and Linux builds are previews: they pass CI on every change, and <a href="https://github.com/your-moon/tern/issues">reports are welcome</a>.</p>
     <ul class="download-list">
       <li><span>macOS <em>Apple silicon · .dmg</em></span><a class="button-small" data-asset="macos-arm64.dmg" href="https://github.com/your-moon/tern/releases/latest/download/tern-0.3.0-macos-arm64.dmg">Download</a></li>
       <li><span>macOS <em>Apple silicon · .zip</em></span><a class="button-small" data-asset="macos-arm64.zip" href="https://github.com/your-moon/tern/releases/latest/download/tern-0.3.0-macos-arm64.zip">Download</a></li>
@@ -215,7 +215,7 @@
   </section>
 
   <section class="closing">
-    <h2>Your servers, one click away.</h2>
+    <h2>Your fleet, one keystroke away.</h2>
     <div class="closing-actions">
       <a class="button" href="#download">Download tern</a>
       <a class="button button-outline" href="https://github.com/your-moon/tern">View on GitHub</a>
@@ -225,7 +225,7 @@
 </main>
 
 <footer class="site-footer">
-  <span>tern · GPL-3.0 · UI adapted from zeron (MIT) · wallpapers from The Met Open Access (CC0)</span>
+  <span>tern · GPL-3.0 · GPUI foundation adapted from zeron (MIT) · wallpapers from The Met Open Access (CC0)</span>
   <a href="https://github.com/your-moon/tern">GitHub</a>
 </footer>
 

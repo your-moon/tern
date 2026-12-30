@@ -5,67 +5,67 @@
 <h1 align="center">tern</h1>
 
 <p align="center">
-  A native SSH client for macOS, written in Rust on <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui">GPUI</a>.<br>
-  Saved hosts, SFTP, splits and snippets, with passwords from your own password manager.
+  A fast, native SSH client for macOS, written in Rust on <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui">GPUI</a>.<br>
+  Built for 100–500+ server fleets — keyboard-first Connections Directory, Host Inspector, SFTP, splits, snippets, and zero-account encrypted Git sync.
 <br>
   <a href="https://tern.carrot-soft.tech">Website: https://tern.carrot-soft.tech</a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/connections.jpg"><img src="docs/screenshots/demo.gif" alt="The Connections overview, host picker, and an SSH session running htop and docker ps" width="900"></a>
+  <a href="docs/screenshots/connections.jpg"><img src="docs/screenshots/demo.gif" alt="tern v0.3.0: Connections Directory and Host Inspector across 150 hosts, keyboard context menu, faceted ⌘K host picker, live SSH terminal with SFTP, and light appearance" width="900"></a>
 </p>
 
+<a id="install"></a>
 ```sh
 brew install --cask your-moon/tern/tern
 ```
 
-Or download the DMG from [Releases](https://github.com/your-moon/tern/releases). It is signed and notarised, so it opens without a warning.
+Or download the signed DMG from [Releases](https://github.com/your-moon/tern/releases).
 
 ## Why tern
 
-tern does what Termius and Tabby do for a list of servers (saved hosts, ⌘K to any of them, SFTP, splits, snippets and port forwards), but as one small native process. One connected tab takes 76 MB where Tabby takes 580 MB ([how I measured it](docs/perf.md)).
+tern replaces Termius and Tabby for managing large server fleets (saved hosts, faceted `⌘K`, SFTP, splits, snippets, port forwards, and encrypted sync) inside a single native Metal-rendered Rust process. One connected tab uses **76 MB** where Tabby takes **580 MB** ([measurement method & raw samples](docs/perf.md)).
 
-Passwords come from your SSH key, from a password-manager command such as `gopass show -o work/ssh/web-01`, or from tern's age-encrypted vault. At a `sudo` prompt, ⌘\\ types the password. It never types one on its own.
+Passwords come from your SSH key, from any password-manager command (`gopass show -o work/ssh/web-01`, `op read …`), or from tern's age-encrypted local vault. At a `sudo` or `sudo-rs` prompt, `⌘\` fills the password — only when you ask, never on its own.
 
-Hosts, snippets and settings sync to a private Git repository you own, encrypted on your Mac first. No account, no subscription.
+Hosts, snippets, and settings sync to a private Git repository you own, encrypted on your Mac first. No account, no cloud vendor, no subscription.
 
 ## A closer look
 
 | | |
 | --- | --- |
-| <img src="docs/screenshots/docker.jpg" alt="sudo docker ps with the sudo password filled by ⌘\"><br>**⌘\\ fills `sudo`**: the password comes from your password manager, typed only when you ask and only at a password prompt. | <img src="docs/screenshots/snippets.jpg" alt="The snippets picker filtering docker commands"><br>**Snippets (⇧⌘S)**: saved commands. ↵ marks the ones that run when picked; the rest are typed for you to finish. |
-| <img src="docs/screenshots/split.jpg" alt="Two panes side by side with find in scrollback"><br>**Splits and find**: ⌘D and ⌘⇧D split a tab; ⌘F searches the scrollback. | <img src="docs/screenshots/sftp.jpg" alt="The SFTP side panel listing a remote home folder"><br>**Files (⇧⌘O)**: browse the remote side over SFTP; download, or drop files to upload. |
-| <img src="docs/screenshots/settings.jpg" alt="Settings, Appearance, with the wallpaper gallery"><br>**Wallpapers and fonts**: seven public-domain artworks built in, or any image; light, dark or follow macOS; any monospace font. | <img src="docs/screenshots/light.jpg" alt="A terminal connected to web-01 in light appearance"><br>**Light and dark**: the window takes its colours from the wallpaper, and body text stays at least 4.5:1 against it. |
+| <img src="docs/screenshots/connections.jpg" alt="150-host Connections Directory with docked Host Inspector and pinned Active dock"><br>**Fleet Directory & Host Inspector**: virtualized `uniform_list` built for 100–500+ hosts, pinned `Active` dock, filtered group tabs, and a docked Host Inspector (`j`/`k` move, `↵` connect, `/` filter, `i` inspector, `c` copy SSH). | <img src="docs/screenshots/picker.jpg" alt="Faceted ⌘K command palette filtering #postgres and g:da"><br>**Faceted search (`⌘K`, `⇧⌘F`, `/`)**: combine fuzzy names with `@active`, `#tag`, and `g:group` tokens across the command palette, compact sidebar, and directory. |
+| <img src="docs/screenshots/sftp.jpg" alt="Live SSH terminal running docker ps beside the virtualized SFTP side panel"><br>**Terminal & virtualized SFTP (`⇧⌘O`)**: browse remote folders beside your shell, middle-truncated filenames that preserve extensions (`.tar.gz`), drag-and-drop uploads, splits (`⌘D` / `⌘⇧D`), and broadcast mode. | <img src="docs/screenshots/context-menu.jpg" alt="Keyboard-navigable right-click context menu with shortcut keycaps"><br>**Keyboard-first menus**: context menus capture keyboard focus (`↑`/`↓`/`↵`/`Esc`) so keystrokes never leak into your remote shell, with right-aligned shortcut keycaps that teach every chord. |
+| <img src="docs/screenshots/settings.jpg" alt="Settings Appearance with warm-neutral Dark mode and Contrast Standard / High"><br>**Warm-neutral craft & High Contrast**: neutral graphite dark and alabaster light palettes, `Standard | High` contrast mode with solid glass rims, searchable font pickers, and 725 bundled terminal themes. | <img src="docs/screenshots/light.jpg" alt="150-host Connections Directory in warm-neutral Light appearance"><br>**Light & Dark, edge to edge**: light, dark, or follow macOS; seven built-in public-domain artworks or any wallpaper, with WCAG-hardened text contrast. |
 
 ## Also in the box
 
-- **Connections:** scalable directory for 100–500+ hosts with a docked Host Inspector, pinned Active dock, groups and tags, faceted `@active` / `#tag` / `g:group` search across `⌘K`, sidebar, and directory, one-time import from `~/.ssh/config`, ProxyJump chains, local/remote/SOCKS forwards, agent forwarding, and two-factor logins.
-- **Staying connected:** automatic reconnect after a network drop, but never after you type `exit`. A changed host key stops the connection and shows the exact `ssh-keygen -R` line to fix one you trust.
+- **Connections:** virtualized 500+ host directory & sidebar, groups and tags, one-time import from `~/.ssh/config`, ProxyJump chains, local/remote/SOCKS forwards, agent forwarding, and two-factor logins.
+- **Staying connected:** automatic reconnect after a network drop, never after `exit`. A changed host key halts the connection and prints the exact `ssh-keygen -R` command for keys you trust.
 - **Terminal:** tabs that reopen on launch, broadcast input to chosen tabs, `⌘`-click links (including OSC 8), `sudo` and `sudo-rs` password fill (`⌘\`), session logging, and a status line with latency.
-- **Appearance & accessibility:** warm-neutral light and dark palettes, High Contrast mode (`Settings → Appearance → Contrast`), Reduce Motion support, and 725 bundled terminal colour schemes.
-- **Vault:** passwords and SSH keys in an age-encrypted file that unlocks with a PIN or the Keychain and locks when you're idle. A password command that arrives through sync must be approved once on each Mac.
-- **Sync:** runs on its own, merges per host when both Macs changed, and only asks about a real conflict.
+- **Vault:** passwords and SSH keys in an age-encrypted file that unlocks with a PIN or macOS Keychain and locks when idle. Synced password commands require one-time approval per Mac.
+- **Sync:** runs automatically, merges per host when multiple Macs edit concurrently, and prompts only on genuine conflicts.
 
-Every shortcut can be rebound in Settings. The full list, with the Windows and Linux keys, is in [docs/keyboard.md](docs/keyboard.md).
+Every global shortcut can be rebound in Settings → Shortcuts. The full macOS, Windows, and Linux shortcut table — including Connections Directory navigation — is in [docs/keyboard.md](docs/keyboard.md).
 
 ## Security
 
-- Host keys are checked against `~/.ssh/known_hosts`. A changed key refuses the connection.
-- Secrets live in the vault (age, scrypt) or in your password manager. They are never written to logs, and never typed into the terminal unless you press ⌘\\.
-- Sync data is encrypted before it leaves your Mac. The repository sees `.age` files and a plain `tern-meta.json` (hash and time, nothing else).
-- Losing a Mac doesn't lose your setup: see [docs/recovery.md](docs/recovery.md). Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+- Host keys are verified against `~/.ssh/known_hosts`. A changed key refuses the connection.
+- Secrets live in the local vault (`age`, `scrypt`) or your own password manager. They are never logged and never typed into a terminal unless you press `⌘\`.
+- Sync payloads are encrypted before leaving your Mac. The Git repository holds `.age` blobs and a plain `tern-meta.json` (hash and timestamp only).
+- Losing a Mac doesn't lose your setup: see [docs/recovery.md](docs/recovery.md). Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## Other platforms and building
 
-Windows and Linux builds are on the [Releases](https://github.com/your-moon/tern/releases) page as a preview: they pass CI but haven't been run on a real desktop yet, so reports are welcome. To build tern yourself on any platform, see [docs/building.md](docs/building.md). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Windows and Linux builds are published on [Releases](https://github.com/your-moon/tern/releases) as previews: they pass CI on every release and reports are welcome. To build from source, see [docs/building.md](docs/building.md). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) and [CRAFT.md](CRAFT.md).
 
 ## Feedback
 
-tern is young (0.3.0), and I use it every day. If it's missing the one thing that keeps you on Termius, or something breaks, [open an issue](https://github.com/your-moon/tern/issues). I read all of them. Small fixes are very welcome too: the issues labelled [`good first issue`](https://github.com/your-moon/tern/labels/good%20first%20issue) are a good place to start.
+tern is at `v0.3.0` and used daily. If it's missing something you rely on in Termius, or if something feels off, [open an issue](https://github.com/your-moon/tern/issues). Small fixes are welcome too — see [`good first issue`](https://github.com/your-moon/tern/labels/good%20first%20issue).
 
 ## Credits
 
-tern copies and adapts code from well-maintained projects rather than reinventing it, and each copied file names its origin ([NOTICE.md](NOTICE.md)): [zeron](https://github.com/zeronsh/zeron)'s UI (MIT), [russh](https://github.com/Eugeny/russh) (Apache-2.0), [alacritty_terminal](https://github.com/alacritty/alacritty) (Apache-2.0) and Zed's GPUI. Icons are Solar by 480 Design (CC BY 4.0), fonts are Geist (OFL), terminal themes come from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), and the wallpapers are from [The Met Open Access](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (CC0).
+tern adapts code from well-maintained open-source projects ([NOTICE.md](NOTICE.md)): [zeron](https://github.com/zeronsh/zeron)'s GPUI foundation (MIT), [russh](https://github.com/Eugeny/russh) (Apache-2.0), [alacritty_terminal](https://github.com/alacritty/alacritty) (Apache-2.0), and Zed's GPUI. Icons are Solar by 480 Design (CC BY 4.0), fonts are Geist (OFL), terminal themes come from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), and wallpapers come from [The Met Open Access](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (CC0).
 
 ## License
 
